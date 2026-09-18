@@ -7,16 +7,17 @@ import { TelemetryCharts } from '@/components/TelemetryCharts';
 import { FleetHardware } from '@/components/FleetHardware';
 import { BridgeSimulator } from '@/components/BridgeSimulator';
 import { SchemaViewer } from '@/components/SchemaViewer';
+import { DeviceManagement } from '@/components/DeviceManagement';
 import { EdgeNode, TelemetryReading, IncidentAlert, SystemStats } from '@/lib/types';
 import { soundManager } from '@/lib/audio';
 
 export default function WildfireCommandCenterPage() {
-  const [activeTab, setActiveTab] = useState<'tactical' | 'charts' | 'hardware' | 'bridge' | 'schema'>('tactical');
+  const [activeTab, setActiveTab] = useState<'tactical' | 'charts' | 'devices' | 'hardware' | 'bridge' | 'schema'>('tactical');
   const [nodes, setNodes] = useState<EdgeNode[]>([]);
   const [telemetry, setTelemetry] = useState<TelemetryReading[]>([]);
   const [alerts, setAlerts] = useState<IncidentAlert[]>([]);
   const [stats, setStats] = useState<SystemStats | null>(null);
-  const [selectedNodeId, setSelectedNodeId] = useState<number>(1);
+  const [selectedNodeId, setSelectedNodeId] = useState<string>('NODE-DEMO-01');
   const [autoIngest, setAutoIngest] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
@@ -140,7 +141,7 @@ export default function WildfireCommandCenterPage() {
   };
 
   // Trigger Fire Test on Real API
-  const handleTriggerFireTest = async (nodeId: number) => {
+  const handleTriggerFireTest = async (nodeId: string) => {
     try {
       soundManager.playEmergencyAlarm();
       await fetch('/api/telemetry', {
@@ -164,7 +165,7 @@ export default function WildfireCommandCenterPage() {
   };
 
   // Trigger Smoke Spike on Real API
-  const handleTriggerSmokeTest = async (nodeId: number) => {
+  const handleTriggerSmokeTest = async (nodeId: string) => {
     try {
       await fetch('/api/telemetry', {
         method: 'POST',
@@ -223,7 +224,7 @@ export default function WildfireCommandCenterPage() {
   };
 
   // Update Node Config
-  const handleUpdateNode = async (updated: Partial<EdgeNode> & { id: number }) => {
+  const handleUpdateNode = async (updated: Partial<EdgeNode> & { id: string }) => {
     try {
       await fetch('/api/nodes', {
         method: 'POST',
@@ -279,6 +280,10 @@ export default function WildfireCommandCenterPage() {
                 setSelectedNodeId={setSelectedNodeId}
                 onRefresh={fetchAllData}
               />
+            )}
+
+            {activeTab === 'devices' && (
+              <DeviceManagement onDataChanged={fetchAllData} />
             )}
 
             {activeTab === 'hardware' && (

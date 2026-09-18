@@ -34,17 +34,17 @@ CREATE TABLE IF NOT EXISTS gateways (
 
 -- 2. SENSOR NODES (Autonomous Solar-Powered ESP32 LoRa Transmitters)
 CREATE TABLE IF NOT EXISTS sensor_nodes (
-    node_id INTEGER PRIMARY KEY, -- Matches hardware NODE_ID (1, 2) in firmware
+    node_id VARCHAR(50) PRIMARY KEY, -- e.g. 'NODE-DEMO-01', 'NODE-DEMO-02', 'NODE-DEMO-03'
     name VARCHAR(255) NOT NULL,
     gateway_id VARCHAR(50) REFERENCES gateways(gateway_id) ON DELETE SET NULL,
     latitude DECIMAL(10, 7) NOT NULL,
     longitude DECIMAL(10, 7) NOT NULL,
     elevation INTEGER DEFAULT 0,
     sector VARCHAR(100) NOT NULL,
-    status VARCHAR(50) NOT NULL DEFAULT 'ONLINE', -- ONLINE, WARNING, CRITICAL, OFFLINE
-    battery_voltage DECIMAL(4, 2) DEFAULT 4.0,
-    battery_percentage INTEGER DEFAULT 90,
-    last_telemetry_at TIMESTAMPTZ,
+    status VARCHAR(50) NOT NULL DEFAULT 'REGISTERED', -- REGISTERED, ONLINE, WARNING, CRITICAL, OFFLINE, INACTIVE
+    battery_voltage DECIMAL(4, 2),                   -- Null until first real telemetry reading
+    battery_percentage INTEGER,                      -- Null until first real telemetry reading
+    last_telemetry_at TIMESTAMPTZ,                   -- Null until first real telemetry reading
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS sensor_nodes (
 -- 3. TELEMETRY (High-Frequency Time-Series Stream from LoRa Gateway)
 CREATE TABLE IF NOT EXISTS telemetry (
     id BIGSERIAL PRIMARY KEY,
-    node_id INTEGER NOT NULL REFERENCES sensor_nodes(node_id) ON DELETE CASCADE,
+    node_id VARCHAR(50) NOT NULL REFERENCES sensor_nodes(node_id) ON DELETE CASCADE,
     gateway_id VARCHAR(50) REFERENCES gateways(gateway_id) ON DELETE SET NULL,
     temperature DECIMAL(5, 2) NOT NULL,                           -- DHT22 Celsius
     humidity DECIMAL(5, 2) NOT NULL,                              -- DHT22 Relative Humidity %
@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS telemetry (
     gateway_receive_timestamp TIMESTAMPTZ,                        -- USB Gateway received timestamp
     server_receive_timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),  -- Next.js API received timestamp
     packet_sequence INTEGER,                                      -- Packet sequence counter
-    raw_payload TEXT,                                             -- Original LoRa UART line e.g. "1,28.4,45.2,1390,0"
+    raw_payload TEXT,                                             -- Original LoRa UART line e.g. "NODE-DEMO-01,28.4,45.2,1390,0"
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -77,7 +77,7 @@ CREATE INDEX IF NOT EXISTS idx_telemetry_gateway ON telemetry (gateway_id);
 -- 4. INCIDENTS (Active Wildfire Detections and Alerts)
 CREATE TABLE IF NOT EXISTS incidents (
     id VARCHAR(100) PRIMARY KEY,                                  -- e.g. 'INC-FLAME-171239012-1'
-    node_id INTEGER NOT NULL REFERENCES sensor_nodes(node_id) ON DELETE CASCADE,
+    node_id VARCHAR(50) NOT NULL REFERENCES sensor_nodes(node_id) ON DELETE CASCADE,
     gateway_id VARCHAR(50) REFERENCES gateways(gateway_id) ON DELETE SET NULL,
     detection_timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE',                 -- ACTIVE, ACKNOWLEDGED, RESOLVED
@@ -149,14 +149,14 @@ BEGIN
             INSERT INTO incidents (
                 id, node_id, gateway_id, detection_timestamp, status, severity, title, message, relevant_telemetry, created_at, updated_at
             ) VALUES (
-                'INC-FLAME-' || floor(extract(epoch from NOW()) * 1000)::text || '-' || NEW.node_id::text,
+                'INC-FLAME-' || floor(extract(epoch from NOW()) * 1000)::text || '-' || NEW.node_id,
                 NEW.node_id,
                 NEW.gateway_id,
                 NOW(),
                 'ACTIVE',
                 'CRITICAL',
                 'OPTICAL FLAME CONFIRMED',
-                'IR Photodiode detected active open flame at ' || COALESCE(v_node_name, 'Node ' || NEW.node_id::text) || ' (' || COALESCE(v_sector, 'Forest Sector') || ')',
+                'IR Photodiode detected active open flame at ' || COALESCE(v_node_name, 'Node ' || NEW.node_id) || ' (' || COALESCE(v_sector, 'Forest Sector') || ')',
                 jsonb_build_object(
                     'temperature', NEW.temperature,
                     'humidity', NEW.humidity,
@@ -194,14 +194,14 @@ BEGIN
             INSERT INTO incidents (
                 id, node_id, gateway_id, detection_timestamp, status, severity, title, message, relevant_telemetry, created_at, updated_at
             ) VALUES (
-                'INC-SMOKE-' || floor(extract(epoch from NOW()) * 1000)::text || '-' || NEW.node_id::text,
+                'INC-SMOKE-' || floor(extract(epoch from NOW()) * 1000)::text || '-' || NEW.node_id,
                 NEW.node_id,
                 NEW.gateway_id,
                 NOW(),
                 'ACTIVE',
                 'CRITICAL',
                 'CRITICAL SMOKE DENSITY SPIKE',
-                'MQ-2 particulate reading ' || NEW.smoke_adc || ' ADC exceeds critical threshold at ' || COALESCE(v_node_name, 'Node ' || NEW.node_id::text),
+                'MQ-2 particulate reading ' || NEW.smoke_adc || ' ADC exceeds critical threshold at ' || COALESCE(v_node_name, 'Node ' || NEW.node_id),
                 jsonb_build_object(
                     'temperature', NEW.temperature,
                     'humidity', NEW.humidity,
@@ -224,7 +224,8 @@ BEGIN
     -- 3. NORMAL TELEMETRY STREAM
     ELSE
         UPDATE sensor_nodes 
-        SET last_telemetry_at = NEW.server_receive_timestamp,
+        SET status = 'ONLINE',
+            last_telemetry_at = NEW.server_receive_timestamp,
             updated_at = NOW()
         WHERE node_id = NEW.node_id;
     END IF;
@@ -239,15 +240,15 @@ AFTER INSERT ON telemetry
 FOR EACH ROW
 EXECUTE FUNCTION fn_evaluate_telemetry_alert();
 
--- 7. DEMONSTRATION SEED DATA (Strictly 1-2 Physical Hardware Nodes)
+-- 7. DEMONSTRATION SEED DATA (Physical Hardware Nodes: NODE-DEMO-01, NODE-DEMO-02)
 INSERT INTO gateways (gateway_id, name, description, location, status) 
 VALUES ('GW-DESK-01', 'Command Desk USB Gateway', 'Desk ESP32 Receiver running at 115200 baud', 'Monitoring Desk Alpha', 'ONLINE')
 ON CONFLICT (gateway_id) DO NOTHING;
 
-INSERT INTO sensor_nodes (node_id, name, gateway_id, latitude, longitude, elevation, sector, status)
+INSERT INTO sensor_nodes (node_id, name, gateway_id, latitude, longitude, elevation, sector, status, battery_voltage, battery_percentage)
 VALUES 
-  (1, 'Ridge Sensor Node 1', 'GW-DESK-01', 37.7510, -119.5320, 1850, 'Sector 4-A (North Ridge)', 'ONLINE'),
-  (2, 'Pine Creek Node 2', 'GW-DESK-01', 37.7460, -119.5280, 1720, 'Sector 4-B (Pine Gulch)', 'ONLINE')
+  ('NODE-DEMO-01', 'Ridge Sensor Node 1', 'GW-DESK-01', 37.7510, -119.5320, 1850, 'Sector 4-A (North Ridge)', 'ONLINE', 4.10, 92),
+  ('NODE-DEMO-02', 'Pine Creek Node 2', 'GW-DESK-01', 37.7460, -119.5280, 1720, 'Sector 4-B (Pine Gulch)', 'ONLINE', 3.95, 84)
 ON CONFLICT (node_id) DO NOTHING;`;
 
 export function SchemaViewer() {

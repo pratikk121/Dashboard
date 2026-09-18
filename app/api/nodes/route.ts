@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSensorNodes } from '@/lib/db/service';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
-import { getStore } from '@/lib/store';
-import { EdgeNode } from '@/lib/types';
+import { getSensorNodes, createSensorNode, updateSensorNode, deleteSensorNode } from '@/lib/db/service';
+import { SensorNodeInput, NodeStatus } from '@/lib/types';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const { nodes, stats } = await getSensorNodes();
+    const { searchParams } = new URL(req.url);
+    const gatewayId = searchParams.get('gateway_id') || searchParams.get('gatewayId') || undefined;
+
+    const { nodes, stats } = await getSensorNodes({ gatewayId });
 
     return NextResponse.json({
       nodes,
@@ -23,95 +24,122 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
 
-    if (!body.id) {
-      return NextResponse.json({ error: 'Node ID is required' }, { status: 400 });
-    }
-
-    const nodeId = Number(body.id);
-    const supabase = getSupabaseServerClient();
-
-    if (supabase) {
-      const updateData: Record<string, any> = {
-        updated_at: new Date().toISOString(),
-      };
-      if (body.name !== undefined) updateData.name = body.name;
-      if (body.sector !== undefined) updateData.sector = body.sector;
-      if (body.latitude !== undefined) updateData.latitude = body.latitude;
-      if (body.longitude !== undefined) updateData.longitude = body.longitude;
-      if (body.elevationMeters !== undefined) updateData.elevation = body.elevationMeters;
-      if (body.status !== undefined) updateData.status = body.status;
-
-      const { data: updated, error } = await supabase
-        .from('sensor_nodes')
-        .update(updateData)
-        .eq('node_id', nodeId)
-        .select()
-        .single();
-
-      if (error) {
-        console.error('Failed to update node in Supabase:', error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+    // Check if client sent an update command via POST
+    if (body.action === 'update') {
+      const nodeId = String(body.node_id || body.nodeId || body.id || '').trim();
+      if (!nodeId) {
+        return NextResponse.json({ error: 'Node ID is required for update.' }, { status: 400 });
       }
-
-      const { nodes } = await getSensorNodes();
-      const updatedNode = nodes.find((n) => n.id === nodeId);
-
-      return NextResponse.json({
-        success: true,
-        node: updatedNode,
-      });
+      const result = await updateSensorNode(nodeId, body);
+      if (!result.success) {
+        return NextResponse.json({ error: result.error }, { status: 400 });
+      }
+      return NextResponse.json({ success: true, node: result.node });
     }
 
-    // Fallback store update if Supabase is not configured
-    const store = getStore();
-    const existing = store.nodes.get(nodeId);
-    const updatedNode: EdgeNode = {
-      ...existing,
-      id: nodeId,
-      nodeKey: body.nodeKey || existing?.nodeKey || `NODE-0${nodeId}`,
-      name: body.name || existing?.name || `Sensor Node ${nodeId}`,
-      sector: body.sector || existing?.sector || `Sector ${nodeId}`,
-      latitude: body.latitude ?? existing?.latitude ?? 37.75,
-      longitude: body.longitude ?? existing?.longitude ?? -119.53,
-      elevationMeters: body.elevationMeters ?? existing?.elevationMeters ?? 1800,
-      status: body.status || existing?.status || 'ONLINE',
-      batteryVoltage: body.batteryVoltage ?? existing?.batteryVoltage ?? 4.0,
-      batteryPercentage: body.batteryPercentage ?? existing?.batteryPercentage ?? 85,
-      solarCharging: body.solarCharging ?? existing?.solarCharging ?? true,
-      solarCurrentMa: body.solarCurrentMa ?? existing?.solarCurrentMa ?? 300,
-      lastTelemetryAt: new Date().toISOString(),
-      firmwareVersion: body.firmwareVersion || existing?.firmwareVersion || 'v1.4.2-lora433',
-      hardwareConfig: existing?.hardwareConfig || {
-        mcu: 'ESP32 DevKit V1 (30-pin)',
-        dhtPin: 27,
-        mq2Pin: 34,
-        flamePin: 35,
-        loraFrequencyMhz: 433.0,
-        loraSpreadingFactor: 10,
-        loraBandwidthKhz: 125.0,
-        powerBus: {
-          solarPanelWatt: 6.0,
-          batteryType: '18650 Li-ion 3.7V',
-          boostConverter: 'MT3608 (Boosted to 5.0V)',
-          rail5vTarget: ['ESP32 VIN', 'MQ-2 Heater Coil'],
-          rail3v3Target: ['DHT22 VCC', 'IR Flame VCC', 'SX1278 Ra-02 (3.3V ONLY)'],
-        },
-      },
-      thresholds: body.thresholds || existing?.thresholds || {
-        smokeBaselineAdc: 1385,
-        smokeWarningAdc: 1600,
-        smokeCriticalAdc: 2200,
-        flameAdcThreshold: 100,
-        tempWarningCelsius: 45,
-        tempCriticalCelsius: 55,
-      },
+    const input: SensorNodeInput = {
+      node_id: String(body.node_id || body.nodeId || body.id || '').trim(),
+      name: String(body.name || '').trim(),
+      gateway_id: String(body.gateway_id || body.gatewayId || '').trim(),
+      sector: String(body.sector || '').trim(),
+      latitude: body.latitude !== undefined ? Number(body.latitude) : 37.7500,
+      longitude: body.longitude !== undefined ? Number(body.longitude) : -119.5300,
+      elevation: body.elevation !== undefined ? Number(body.elevation) : 1800,
+      status: (body.status as NodeStatus) || 'REGISTERED',
     };
 
-    store.nodes.set(nodeId, updatedNode);
+    if (!input.node_id) {
+      return NextResponse.json({ error: 'Sensor Node ID is required.' }, { status: 400 });
+    }
+    if (!input.name) {
+      return NextResponse.json({ error: 'Sensor Node Name is required.' }, { status: 400 });
+    }
+    if (!input.gateway_id) {
+      return NextResponse.json({ error: 'Target Gateway assignment is required.' }, { status: 400 });
+    }
+    if (!input.sector) {
+      return NextResponse.json({ error: 'Sector classification is required.' }, { status: 400 });
+    }
+
+    const result = await createSensorNode(input);
+
+    if (!result.success) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
 
     return NextResponse.json({
       success: true,
-      node: updatedNode,
+      node: result.node,
+    }, { status: 201 });
+  } catch (error: unknown) {
+    const err = error instanceof Error ? error.message : 'Unknown error';
+    return NextResponse.json({ error: err }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const nodeId = String(body.node_id || body.nodeId || body.id || '').trim();
+
+    if (!nodeId) {
+      return NextResponse.json({ error: 'Node ID is required for update.' }, { status: 400 });
+    }
+
+    const updates: Partial<SensorNodeInput> & { status?: NodeStatus } = {};
+    if (body.name !== undefined) updates.name = String(body.name).trim();
+    if (body.gateway_id !== undefined) updates.gateway_id = String(body.gateway_id).trim();
+    if (body.gatewayId !== undefined) updates.gateway_id = String(body.gatewayId).trim();
+    if (body.sector !== undefined) updates.sector = String(body.sector).trim();
+    if (body.latitude !== undefined) updates.latitude = Number(body.latitude);
+    if (body.longitude !== undefined) updates.longitude = Number(body.longitude);
+    if (body.elevation !== undefined) updates.elevation = Number(body.elevation);
+    if (body.status !== undefined) updates.status = body.status as NodeStatus;
+
+    const result = await updateSensorNode(nodeId, updates);
+
+    if (!result.success) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      node: result.node,
+    });
+  } catch (error: unknown) {
+    const err = error instanceof Error ? error.message : 'Unknown error';
+    return NextResponse.json({ error: err }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    let nodeId = searchParams.get('node_id') || searchParams.get('nodeId') || searchParams.get('id');
+
+    if (!nodeId) {
+      try {
+        const body = await req.json();
+        nodeId = body.node_id || body.nodeId || body.id;
+      } catch {
+        // empty body
+      }
+    }
+
+    if (!nodeId) {
+      return NextResponse.json({ error: 'Node ID is required for deletion.' }, { status: 400 });
+    }
+
+    const result = await deleteSensorNode(String(nodeId).trim());
+
+    if (!result.success) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      action: result.action,
+      message: result.message,
     });
   } catch (error: unknown) {
     const err = error instanceof Error ? error.message : 'Unknown error';

@@ -24,12 +24,12 @@ interface OperatorDashboardProps {
   nodes: EdgeNode[];
   telemetry: TelemetryReading[];
   alerts: IncidentAlert[];
-  selectedNodeId: number;
-  setSelectedNodeId: (id: number) => void;
+  selectedNodeId: string;
+  setSelectedNodeId: (id: string) => void;
   onAcknowledgeAlert: (alertId: string) => void;
   onResolveAlert: (alertId: string) => void;
-  onTriggerFireTest: (nodeId: number) => void;
-  onTriggerSmokeTest: (nodeId: number) => void;
+  onTriggerFireTest: (nodeId: string) => void;
+  onTriggerSmokeTest: (nodeId: string) => void;
 }
 
 export function OperatorDashboard({
@@ -45,7 +45,23 @@ export function OperatorDashboard({
 }: OperatorDashboardProps) {
   const [dispatchNote, setDispatchNote] = useState<string>('');
 
-  const selectedNode = nodes.find((n) => n.id === selectedNodeId) || nodes[0];
+  const selectedNode = nodes.find((n) => n.id === selectedNodeId) || nodes[0] || {
+    id: 'NODE-DEMO-01',
+    nodeKey: 'NODE-DEMO-01',
+    name: 'Sensor Node 1',
+    gatewayId: 'GW-DESK-01',
+    sector: 'Sector Alpha',
+    latitude: 37.75,
+    longitude: -119.53,
+    elevationMeters: 1800,
+    status: 'ONLINE' as const,
+    batteryVoltage: null,
+    batteryPercentage: null,
+    solarCharging: false,
+    solarCurrentMa: 0,
+    lastTelemetryAt: null,
+    firmwareVersion: 'v1.4.2',
+  };
   const nodeTelemetry = telemetry.filter((t) => t.nodeId === selectedNode?.id);
   const latestReading = nodeTelemetry[0] || telemetry[0];
 
@@ -164,11 +180,13 @@ export function OperatorDashboard({
               {/* Node Position Markers */}
               {nodes.map((node) => {
                 // Layout positions on the tactical radar map
-                const positions: Record<number, { left: string; top: string }> = {
-                  1: { left: '26%', top: '22%' }, // Ridge Crest Alpha
-                  2: { left: '74%', top: '30%' }, // Pine Creek Gulch
-                  3: { left: '80%', top: '75%' }, // Blackwood Summit
-                  4: { left: '20%', top: '72%' }, // Echo Canyon West
+                const positions: Record<string, { left: string; top: string }> = {
+                  'NODE-DEMO-01': { left: '26%', top: '22%' },
+                  'NODE-DEMO-02': { left: '74%', top: '30%' },
+                  'NODE-DEMO-03': { left: '80%', top: '75%' },
+                  'NODE-DEMO-04': { left: '20%', top: '72%' },
+                  '1': { left: '26%', top: '22%' },
+                  '2': { left: '74%', top: '30%' },
                 };
                 const pos = positions[node.id] || { left: '50%', top: '30%' };
 
@@ -202,8 +220,8 @@ export function OperatorDashboard({
                       <line
                         x1="0"
                         y1="0"
-                        x2={node.id === 1 ? '110' : node.id === 2 ? '-90' : node.id === 3 ? '-110' : '110'}
-                        y2={node.id === 1 ? '90' : node.id === 2 ? '65' : node.id === 3 ? '-75' : '-65'}
+                        x2={node.id === 'NODE-DEMO-01' || node.id === '1' ? '110' : node.id === 'NODE-DEMO-02' || node.id === '2' ? '-90' : '-110'}
+                        y2={node.id === 'NODE-DEMO-01' || node.id === '1' ? '90' : node.id === 'NODE-DEMO-02' || node.id === '2' ? '65' : '-75'}
                         stroke={isCritical ? '#f43f5e' : isSelected ? '#f59e0b' : '#334155'}
                         strokeWidth={isSelected ? '2' : '1'}
                         strokeDasharray="3 3"
@@ -216,7 +234,7 @@ export function OperatorDashboard({
                       {isCritical ? (
                         <Flame className="w-4 h-4 fill-white animate-bounce" />
                       ) : (
-                        <span className="font-mono font-bold text-xs">{node.id}</span>
+                        <span className="font-mono font-bold text-xs">{node.id.replace('NODE-DEMO-0', '')}</span>
                       )}
                     </div>
 
@@ -229,7 +247,7 @@ export function OperatorDashboard({
                         {node.name}
                       </span>
                       <span className="text-[9px] text-slate-400 font-mono">
-                        {node.batteryPercentage}% • {node.status}
+                        {node.batteryPercentage !== null ? `${node.batteryPercentage}%` : 'N/A'} • {node.status}
                       </span>
                     </div>
                   </button>
@@ -282,8 +300,8 @@ export function OperatorDashboard({
                     </div>
                     <div className="text-[11px] text-slate-400 truncate mt-1">{n.name}</div>
                     <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono mt-1">
-                      <span>Batt: {n.batteryPercentage}%</span>
-                      <span>{n.batteryVoltage.toFixed(2)}V</span>
+                      <span>Batt: {n.batteryPercentage !== null ? `${n.batteryPercentage}%` : 'N/A'}</span>
+                      <span>{n.batteryVoltage !== null ? `${n.batteryVoltage.toFixed(2)}V` : '--'}</span>
                     </div>
                   </button>
                 );
@@ -498,17 +516,23 @@ export function OperatorDashboard({
                   Power Harvest Bus (Solar + 18650)
                 </span>
                 <span className="text-emerald-400 font-bold">
-                  {selectedNode.batteryPercentage}%
+                  {selectedNode.batteryPercentage !== null ? `${selectedNode.batteryPercentage}%` : 'N/A'}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
                 <div className="p-2 rounded bg-slate-900 border border-slate-800">
                   <div className="text-slate-500 text-[10px]">18650 Cell</div>
-                  <div className="font-bold text-slate-200 mt-0.5">{selectedNode.batteryVoltage.toFixed(2)}V</div>
+                  <div className="font-bold text-slate-200 mt-0.5">
+                    {selectedNode.batteryVoltage !== null ? `${selectedNode.batteryVoltage.toFixed(2)}V` : 'N/A'}
+                  </div>
                 </div>
                 <div className="p-2 rounded bg-slate-900 border border-slate-800">
                   <div className="text-slate-500 text-[10px]">Solar 6W Loop</div>
-                  <div className="font-bold text-emerald-400 mt-0.5">+{selectedNode.solarCurrentMa} mA</div>
+                  <div className="font-bold text-emerald-400 mt-0.5">
+                    {selectedNode.solarCurrentMa !== undefined && selectedNode.solarCurrentMa !== null 
+                      ? `+${selectedNode.solarCurrentMa} mA` 
+                      : 'N/A'}
+                  </div>
                 </div>
                 <div className="p-2 rounded bg-slate-900 border border-slate-800">
                   <div className="text-slate-500 text-[10px]">MT3608 Boost</div>

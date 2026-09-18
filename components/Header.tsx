@@ -12,14 +12,15 @@ import {
   Database, 
   Terminal,
   MapPin,
-  Clock
+  Clock,
+  Server
 } from 'lucide-react';
 import { SystemStats } from '@/lib/types';
 import { soundManager } from '@/lib/audio';
 
 interface HeaderProps {
-  activeTab: 'tactical' | 'charts' | 'hardware' | 'bridge' | 'schema';
-  setActiveTab: (tab: 'tactical' | 'charts' | 'hardware' | 'bridge' | 'schema') => void;
+  activeTab: 'tactical' | 'charts' | 'hardware' | 'bridge' | 'schema' | 'devices';
+  setActiveTab: (tab: 'tactical' | 'charts' | 'hardware' | 'bridge' | 'schema' | 'devices') => void;
   stats: SystemStats | null;
   autoIngest: boolean;
   setAutoIngest: (val: boolean) => void;
@@ -160,6 +161,19 @@ export function Header({
           >
             <Activity className="w-3.5 h-3.5" />
             <span>Live Telemetry</span>
+          </button>
+
+          <button
+            id="nav-tab-devices"
+            onClick={() => setActiveTab('devices')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+              activeTab === 'devices'
+                ? 'bg-amber-600 text-white shadow-md'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+            }`}
+          >
+            <Server className="w-3.5 h-3.5" />
+            <span>Devices</span>
           </button>
 
           <button

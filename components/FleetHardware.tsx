@@ -20,9 +20,9 @@ import { TRANSMITTER_NODE_INO } from '@/lib/hardware_firmware';
 
 interface FleetHardwareProps {
   nodes: EdgeNode[];
-  selectedNodeId: number;
-  setSelectedNodeId: (id: number) => void;
-  onUpdateNode: (node: Partial<EdgeNode> & { id: number }) => void;
+  selectedNodeId: string;
+  setSelectedNodeId: (id: string) => void;
+  onUpdateNode: (node: Partial<EdgeNode> & { id: string }) => void;
 }
 
 export function FleetHardware({
@@ -281,11 +281,16 @@ export function FleetHardware({
                       <div>Firmware: {n.firmwareVersion}</div>
                       <div className="flex items-center gap-1 text-emerald-400">
                         <BatteryCharging className="w-3 h-3" />
-                        <span>{n.batteryPercentage}% ({n.batteryVoltage.toFixed(2)}V)</span>
+                        <span>
+                          {n.batteryPercentage !== null ? `${n.batteryPercentage}%` : 'N/A'}
+                          {n.batteryVoltage !== null ? ` (${n.batteryVoltage.toFixed(2)}V)` : ''}
+                        </span>
                       </div>
                       <div className="flex items-center gap-1 text-amber-400">
                         <Sun className="w-3 h-3" />
-                        <span>Solar: +{n.solarCurrentMa} mA</span>
+                        <span>
+                          Solar: {n.solarCurrentMa !== undefined && n.solarCurrentMa !== null ? `+${n.solarCurrentMa} mA` : 'N/A'}
+                        </span>
                       </div>
                     </div>
 
@@ -342,59 +347,73 @@ export function FleetHardware({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-slate-400 mb-1">Smoke Warn ADC</label>
-                    <input
-                      type="number"
-                      value={editingNode.thresholds.smokeWarningAdc}
-                      onChange={(e) => setEditingNode({
-                        ...editingNode,
-                        thresholds: { ...editingNode.thresholds, smokeWarningAdc: parseInt(e.target.value, 10) }
-                      })}
-                      className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-400 mb-1">Smoke Crit ADC</label>
-                    <input
-                      type="number"
-                      value={editingNode.thresholds.smokeCriticalAdc}
-                      onChange={(e) => setEditingNode({
-                        ...editingNode,
-                        thresholds: { ...editingNode.thresholds, smokeCriticalAdc: parseInt(e.target.value, 10) }
-                      })}
-                      className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-white"
-                    />
-                  </div>
-                </div>
+                {(() => {
+                  const th = editingNode.thresholds || {
+                    smokeBaselineAdc: 1385,
+                    smokeWarningAdc: 1600,
+                    smokeCriticalAdc: 2200,
+                    flameAdcThreshold: 100,
+                    tempWarningCelsius: 45,
+                    tempCriticalCelsius: 55,
+                  };
+                  return (
+                    <>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-slate-400 mb-1">Smoke Warn ADC</label>
+                          <input
+                            type="number"
+                            value={th.smokeWarningAdc}
+                            onChange={(e) => setEditingNode({
+                              ...editingNode,
+                              thresholds: { ...th, smokeWarningAdc: parseInt(e.target.value, 10) }
+                            })}
+                            className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-400 mb-1">Smoke Crit ADC</label>
+                          <input
+                            type="number"
+                            value={th.smokeCriticalAdc}
+                            onChange={(e) => setEditingNode({
+                              ...editingNode,
+                              thresholds: { ...th, smokeCriticalAdc: parseInt(e.target.value, 10) }
+                            })}
+                            className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-white"
+                          />
+                        </div>
+                      </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-slate-400 mb-1">Flame ADC Threshold</label>
-                    <input
-                      type="number"
-                      value={editingNode.thresholds.flameAdcThreshold}
-                      onChange={(e) => setEditingNode({
-                        ...editingNode,
-                        thresholds: { ...editingNode.thresholds, flameAdcThreshold: parseInt(e.target.value, 10) }
-                      })}
-                      className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-400 mb-1">Temp Warn (°C)</label>
-                    <input
-                      type="number"
-                      value={editingNode.thresholds.tempWarningCelsius}
-                      onChange={(e) => setEditingNode({
-                        ...editingNode,
-                        thresholds: { ...editingNode.thresholds, tempWarningCelsius: parseInt(e.target.value, 10) }
-                      })}
-                      className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-white"
-                    />
-                  </div>
-                </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-slate-400 mb-1">Flame ADC Threshold</label>
+                          <input
+                            type="number"
+                            value={th.flameAdcThreshold}
+                            onChange={(e) => setEditingNode({
+                              ...editingNode,
+                              thresholds: { ...th, flameAdcThreshold: parseInt(e.target.value, 10) }
+                            })}
+                            className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-400 mb-1">Temp Warn (°C)</label>
+                          <input
+                            type="number"
+                            value={th.tempWarningCelsius}
+                            onChange={(e) => setEditingNode({
+                              ...editingNode,
+                              thresholds: { ...th, tempWarningCelsius: parseInt(e.target.value, 10) }
+                            })}
+                            className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-white"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
 
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
                   <button

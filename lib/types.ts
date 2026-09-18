@@ -1,4 +1,4 @@
-export type NodeStatus = 'ONLINE' | 'WARNING' | 'CRITICAL' | 'OFFLINE';
+export type NodeStatus = 'ONLINE' | 'WARNING' | 'CRITICAL' | 'OFFLINE' | 'REGISTERED' | 'INACTIVE';
 
 export type AlertSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 export type AlertStatus = 'ACTIVE' | 'ACKNOWLEDGED' | 'RESOLVED';
@@ -29,7 +29,7 @@ export interface GatewayRow {
 }
 
 export interface SensorNodeRow {
-  node_id: number;
+  node_id: string;
   name: string;
   gateway_id: string | null;
   latitude: number;
@@ -37,8 +37,8 @@ export interface SensorNodeRow {
   elevation: number;
   sector: string;
   status: NodeStatus;
-  battery_voltage: number;
-  battery_percentage: number;
+  battery_voltage: number | null;
+  battery_percentage: number | null;
   last_telemetry_at: string | null;
   created_at: string;
   updated_at: string;
@@ -46,7 +46,7 @@ export interface SensorNodeRow {
 
 export interface TelemetryRow {
   id: number;
-  node_id: number;
+  node_id: string;
   gateway_id: string | null;
   temperature: number;
   humidity: number;
@@ -65,7 +65,7 @@ export interface TelemetryRow {
 
 export interface IncidentRow {
   id: string;
-  node_id: number;
+  node_id: string;
   gateway_id: string | null;
   detection_timestamp: string;
   status: AlertStatus;
@@ -90,21 +90,32 @@ export interface IncidentRow {
 // ==========================================
 
 export interface EdgeNode {
-  id: number;
-  nodeKey: string; // e.g. "NODE-01"
+  id: string;
+  nodeKey: string; // e.g. "NODE-DEMO-01"
   name: string; // e.g. "Ridge Sensor Node 1"
+  gatewayId: string | null;
   sector: string; // e.g. "Sector 4-A"
   latitude: number;
   longitude: number;
   elevationMeters: number;
   status: NodeStatus;
-  batteryVoltage: number;
-  batteryPercentage: number;
-  solarCharging: boolean;
-  solarCurrentMa: number;
-  lastTelemetryAt: string;
-  firmwareVersion: string;
-  hardwareConfig: {
+  batteryVoltage: number | null;
+  batteryPercentage: number | null;
+  solarCharging?: boolean;
+  solarCurrentMa?: number;
+  lastTelemetryAt: string | null;
+  firmwareVersion?: string;
+  latestTelemetry?: {
+    temperature: number;
+    humidity: number;
+    smokeAdc: number;
+    flameDetected: boolean;
+    flameRaw: number;
+    rssi: number;
+    snr: number;
+    timestamp: string;
+  } | null;
+  hardwareConfig?: {
     mcu: string;
     dhtPin: number;
     mq2Pin: number;
@@ -120,7 +131,7 @@ export interface EdgeNode {
       rail3v3Target: string[];
     };
   };
-  thresholds: {
+  thresholds?: {
     smokeBaselineAdc: number;
     smokeWarningAdc: number;
     smokeCriticalAdc: number;
@@ -130,9 +141,14 @@ export interface EdgeNode {
   };
 }
 
+export interface GatewayWithNodes extends GatewayRow {
+  nodesCount: number;
+  nodes: EdgeNode[];
+}
+
 export interface TelemetryReading {
   id: string;
-  nodeId: number;
+  nodeId: string;
   timestamp: string;
   temperature: number; // Celsius
   humidity: number; // %
@@ -141,15 +157,15 @@ export interface TelemetryReading {
   flameRaw: number; // 0 - 4095 ADC (ambient 200-240, flame < 100)
   rssi: number; // dBm (e.g. -78 dBm)
   snr: number; // dB (e.g. 8.5 dB)
-  batteryVoltage: number; // Volts
-  rawPayload: string; // "1,28.4,45.2,1390,0"
+  batteryVoltage?: number | null; // Volts
+  rawPayload: string; // "NODE-DEMO-01,28.4,45.2,1390,0"
   gatewayId: string;
   packetSequence?: number;
 }
 
 export interface IncidentAlert {
   id: string;
-  nodeId: number;
+  nodeId: string;
   nodeName: string;
   sector: string;
   type: AlertType;
@@ -172,7 +188,7 @@ export interface IncidentAlert {
 }
 
 export interface IngestionPayload {
-  nodeId?: number;
+  nodeId?: string | number;
   temperature?: number;
   humidity?: number;
   smokeAdc?: number;
@@ -180,9 +196,9 @@ export interface IngestionPayload {
   flameRaw?: number;
   rssi?: number;
   snr?: number;
-  batteryVoltage?: number;
+  batteryVoltage?: number | null;
   gatewayId?: string;
-  rawPayload?: string; // e.g. "1,28.4,45.2,1390,0"
+  rawPayload?: string; // e.g. "NODE-DEMO-01,28.4,45.2,1390,0"
   apiKey?: string;
   deviceTimestamp?: string;
   gatewayReceiveTimestamp?: string;
@@ -194,8 +210,33 @@ export interface SystemStats {
   onlineNodes: number;
   criticalAlerts: number;
   activeIncidents: number;
-  averageBatteryPct: number;
+  averageBatteryPct: number | null;
   packetsIngestedLastHour: number;
   fireDangerLevel: 'LOW' | 'MODERATE' | 'HIGH' | 'EXTREME';
   lastPacketReceivedAt: string;
+}
+
+// ==========================================
+// FORM MUTATION & VALIDATION TYPES
+// ==========================================
+
+export interface GatewayInput {
+  gateway_id: string;
+  name: string;
+  description?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  location?: string | null;
+  status?: string;
+}
+
+export interface SensorNodeInput {
+  node_id: string;
+  name: string;
+  gateway_id: string;
+  latitude?: number;
+  longitude?: number;
+  elevation?: number;
+  sector: string;
+  status?: NodeStatus;
 }

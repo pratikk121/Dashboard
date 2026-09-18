@@ -28,8 +28,8 @@ import { TelemetryReading, EdgeNode } from '@/lib/types';
 interface TelemetryChartsProps {
   telemetry: TelemetryReading[];
   nodes: EdgeNode[];
-  selectedNodeId: number;
-  setSelectedNodeId: (id: number) => void;
+  selectedNodeId: string;
+  setSelectedNodeId: (id: string) => void;
   onRefresh: () => void;
 }
 
@@ -46,7 +46,7 @@ export function TelemetryCharts({
   // Filter readings by selected node
   const filteredReadings = useMemo(() => {
     let list = telemetry;
-    if (selectedNodeId !== 0) {
+    if (selectedNodeId && selectedNodeId !== 'ALL') {
       list = list.filter((r) => r.nodeId === selectedNodeId);
     }
     // Sort chronologically for charting (oldest to newest)
@@ -76,12 +76,12 @@ export function TelemetryCharts({
   // Table search filtered readings (newest first)
   const tableReadings = useMemo(() => {
     return telemetry.filter((r) => {
-      if (selectedNodeId !== 0 && r.nodeId !== selectedNodeId) return false;
+      if (selectedNodeId && selectedNodeId !== 'ALL' && r.nodeId !== selectedNodeId) return false;
       if (!searchQuery) return true;
       const q = searchQuery.toLowerCase();
       return (
         r.rawPayload.toLowerCase().includes(q) ||
-        r.nodeId.toString().includes(q) ||
+        r.nodeId.toLowerCase().includes(q) ||
         r.gatewayId.toLowerCase().includes(q)
       );
     });
@@ -108,9 +108,9 @@ export function TelemetryCharts({
           <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800">
             <button
               id="chart-filter-all"
-              onClick={() => setSelectedNodeId(0)}
+              onClick={() => setSelectedNodeId('ALL')}
               className={`px-2.5 py-1 rounded text-xs font-mono font-semibold transition-all ${
-                selectedNodeId === 0
+                selectedNodeId === 'ALL' || !selectedNodeId
                   ? 'bg-amber-600 text-white shadow'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -128,7 +128,7 @@ export function TelemetryCharts({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Node {n.id}
+                {n.id}
               </button>
             ))}
           </div>

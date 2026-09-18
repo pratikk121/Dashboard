@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
     const nodeIdParam = searchParams.get('nodeId');
     const limitParam = searchParams.get('limit');
     const limit = limitParam ? parseInt(limitParam, 10) : 80;
-    const nodeId = nodeIdParam ? parseInt(nodeIdParam, 10) : undefined;
+    const nodeId = nodeIdParam ? nodeIdParam.trim() : undefined;
 
     const { readings, totalBuffered } = await getTelemetryReadings({ nodeId, limit });
 
