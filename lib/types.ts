@@ -10,16 +10,95 @@ export type AlertType =
   | 'NODE_OFFLINE' 
   | 'LORA_SIGNAL_DEGRADED';
 
+// ==========================================
+// SUPABASE POSTGRESQL TABLE ROW DEFINITIONS
+// ==========================================
+
+export interface GatewayRow {
+  gateway_id: string;
+  name: string;
+  description: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  location: string | null;
+  status: string;
+  last_heartbeat: string | null;
+  credential_hash: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SensorNodeRow {
+  node_id: number;
+  name: string;
+  gateway_id: string | null;
+  latitude: number;
+  longitude: number;
+  elevation: number;
+  sector: string;
+  status: NodeStatus;
+  battery_voltage: number;
+  battery_percentage: number;
+  last_telemetry_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TelemetryRow {
+  id: number;
+  node_id: number;
+  gateway_id: string | null;
+  temperature: number;
+  humidity: number;
+  smoke_adc: number;
+  flame_detected: boolean;
+  flame_raw: number | null;
+  rssi: number;
+  snr: number;
+  device_timestamp: string | null;
+  gateway_receive_timestamp: string | null;
+  server_receive_timestamp: string;
+  packet_sequence: number | null;
+  raw_payload: string | null;
+  created_at: string;
+}
+
+export interface IncidentRow {
+  id: string;
+  node_id: number;
+  gateway_id: string | null;
+  detection_timestamp: string;
+  status: AlertStatus;
+  severity: AlertSeverity;
+  title: string;
+  message: string;
+  relevant_telemetry: {
+    temperature?: number;
+    humidity?: number;
+    smoke_adc?: number;
+    flame_detected?: boolean;
+    flame_raw?: number;
+    rssi?: number;
+    [key: string]: any;
+  };
+  created_at: string;
+  updated_at: string;
+}
+
+// ==========================================
+// APPLICATION & DASHBOARD UI MODELS
+// ==========================================
+
 export interface EdgeNode {
   id: number;
   nodeKey: string; // e.g. "NODE-01"
-  name: string; // e.g. "Ridge Crest Alpha"
-  sector: string; // e.g. "Sector 4-B (Ridge)"
+  name: string; // e.g. "Ridge Sensor Node 1"
+  sector: string; // e.g. "Sector 4-A"
   latitude: number;
   longitude: number;
   elevationMeters: number;
   status: NodeStatus;
-  batteryVoltage: number; // 3.2V - 4.2V (18650 cell)
+  batteryVoltage: number;
   batteryPercentage: number;
   solarCharging: boolean;
   solarCurrentMa: number;
@@ -42,12 +121,12 @@ export interface EdgeNode {
     };
   };
   thresholds: {
-    smokeBaselineAdc: number; // ~1375-1400
-    smokeWarningAdc: number; // 1600
-    smokeCriticalAdc: number; // 2200
-    flameAdcThreshold: number; // < 100
-    tempWarningCelsius: number; // 45
-    tempCriticalCelsius: number; // 55
+    smokeBaselineAdc: number;
+    smokeWarningAdc: number;
+    smokeCriticalAdc: number;
+    flameAdcThreshold: number;
+    tempWarningCelsius: number;
+    tempCriticalCelsius: number;
   };
 }
 
@@ -105,6 +184,9 @@ export interface IngestionPayload {
   gatewayId?: string;
   rawPayload?: string; // e.g. "1,28.4,45.2,1390,0"
   apiKey?: string;
+  deviceTimestamp?: string;
+  gatewayReceiveTimestamp?: string;
+  packetSequence?: number;
 }
 
 export interface SystemStats {

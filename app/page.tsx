@@ -103,42 +103,31 @@ export default function WildfireCommandCenterPage() {
     };
   }, []);
 
-  // Periodic polling & simulated edge ingestion loop
+  // Periodic polling for real telemetry updates from Supabase
   useEffect(() => {
     const interval = setInterval(() => {
-      if (autoIngest) {
-        // Post a randomized edge packet to simulate autonomous LoRa traffic
-        const targetNodeId = Math.floor(Math.random() * 4) + 1;
-        fetch('/api/simulate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ scenario: 'ambient_tick', nodeId: targetNodeId }),
-        })
-          .then((res) => res.json())
-          .then((data) => {
-            if (data.reading) {
-              soundManager.playPacketBlip();
-            }
-            fetchAllData();
-          })
-          .catch(() => {
-            fetchAllData();
-          });
-      } else {
-        fetchAllData();
-      }
+      fetchAllData();
     }, 2500);
 
     return () => clearInterval(interval);
-  }, [autoIngest, fetchAllData]);
+  }, [fetchAllData]);
 
-  // Single Quick Packet Injection
+  // Quick Ingestion Packet
   const handleQuickPacket = async () => {
     try {
-      const res = await fetch('/api/simulate', {
+      const res = await fetch('/api/telemetry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scenario: 'normal_reading', nodeId: selectedNodeId }),
+        body: JSON.stringify({
+          nodeId: selectedNodeId,
+          temperature: 24.5,
+          humidity: 45.0,
+          smokeAdc: 1385,
+          flameDetected: false,
+          flameRaw: 220,
+          gatewayId: 'GW-DESK-01',
+          rawPayload: `${selectedNodeId},24.5,45.0,1385,0`,
+        }),
       });
       const data = await res.json();
       if (data.reading) {
@@ -150,32 +139,50 @@ export default function WildfireCommandCenterPage() {
     }
   };
 
-  // Trigger Fire Test Scenario
+  // Trigger Fire Test on Real API
   const handleTriggerFireTest = async (nodeId: number) => {
     try {
       soundManager.playEmergencyAlarm();
-      await fetch('/api/simulate', {
+      await fetch('/api/telemetry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scenario: 'fire_detected', nodeId }),
+        body: JSON.stringify({
+          nodeId,
+          temperature: 56.4,
+          humidity: 19.5,
+          smokeAdc: 2380,
+          flameDetected: true,
+          flameRaw: 45,
+          gatewayId: 'GW-DESK-01',
+          rawPayload: `${nodeId},56.4,19.5,2380,1`,
+        }),
       });
       fetchAllData();
     } catch (err) {
-      console.error('Fire simulation failed:', err);
+      console.error('Fire test failed:', err);
     }
   };
 
-  // Trigger Smoke Spike Scenario
+  // Trigger Smoke Spike on Real API
   const handleTriggerSmokeTest = async (nodeId: number) => {
     try {
-      await fetch('/api/simulate', {
+      await fetch('/api/telemetry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scenario: 'smoke_spike', nodeId }),
+        body: JSON.stringify({
+          nodeId,
+          temperature: 36.8,
+          humidity: 32.0,
+          smokeAdc: 2150,
+          flameDetected: false,
+          flameRaw: 215,
+          gatewayId: 'GW-DESK-01',
+          rawPayload: `${nodeId},36.8,32.0,2150,0`,
+        }),
       });
       fetchAllData();
     } catch (err) {
-      console.error('Smoke simulation failed:', err);
+      console.error('Smoke test failed:', err);
     }
   };
 

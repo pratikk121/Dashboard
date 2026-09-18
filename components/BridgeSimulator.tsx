@@ -115,10 +115,65 @@ export function BridgeSimulator({ onTelemetryIngested, onRefreshAll }: BridgeSim
     setIsSubmitting(true);
     setLastResponse(null);
     try {
-      const res = await fetch('/api/simulate', {
+      let body: any = {
+        nodeId,
+        gatewayId: 'GW-DESK-01',
+      };
+
+      if (scenario === 'fire_detected') {
+        body = {
+          ...body,
+          temperature: 56.4,
+          humidity: 19.5,
+          smokeAdc: 2380,
+          flameDetected: true,
+          flameRaw: 45,
+          rssi: -72,
+          snr: 9.0,
+          rawPayload: `${nodeId},56.4,19.5,2380,1`,
+        };
+      } else if (scenario === 'smoke_spike') {
+        body = {
+          ...body,
+          temperature: 36.8,
+          humidity: 32.0,
+          smokeAdc: 2150,
+          flameDetected: false,
+          flameRaw: 215,
+          rssi: -76,
+          snr: 8.2,
+          rawPayload: `${nodeId},36.8,32.0,2150,0`,
+        };
+      } else if (scenario === 'normal_reading') {
+        body = {
+          ...body,
+          temperature: 23.5,
+          humidity: 45.0,
+          smokeAdc: 1380,
+          flameDetected: false,
+          flameRaw: 222,
+          rssi: -74,
+          snr: 8.8,
+          rawPayload: `${nodeId},23.5,45.0,1380,0`,
+        };
+      } else {
+        body = {
+          ...body,
+          temperature: 24.0,
+          humidity: 44.0,
+          smokeAdc: 1385,
+          flameDetected: false,
+          flameRaw: 220,
+          rssi: -75,
+          snr: 8.5,
+          rawPayload: `${nodeId},24.0,44.0,1385,0`,
+        };
+      }
+
+      const res = await fetch('/api/telemetry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scenario, nodeId }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       setLastResponse(data);
@@ -127,7 +182,7 @@ export function BridgeSimulator({ onTelemetryIngested, onRefreshAll }: BridgeSim
       }
       onRefreshAll();
     } catch (err: any) {
-      setLastResponse({ error: err.message || 'Simulation call failed' });
+      setLastResponse({ error: err.message || 'Dispatch failed' });
     } finally {
       setIsSubmitting(false);
     }

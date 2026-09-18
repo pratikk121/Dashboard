@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStore, getSystemStats } from '@/lib/store';
+import { getSensorNodes } from '@/lib/db/service';
+import { getSupabaseServerClient } from '@/lib/supabase/server';
+import { getStore } from '@/lib/store';
 import { EdgeNode } from '@/lib/types';
 
 export async function GET() {
   try {
-    const store = getStore();
-    const nodes = Array.from(store.nodes.values());
-    const stats = getSystemStats();
+    const { nodes, stats } = await getSensorNodes();
 
     return NextResponse.json({
       nodes,
@@ -22,20 +22,42 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const store = getStore();
 
     if (!body.id) {
       return NextResponse.json({ error: 'Node ID is required' }, { status: 400 });
     }
 
     const nodeId = Number(body.id);
-    const existing = store.nodes.get(nodeId);
+    const supabase = getSupabaseServerClient();
 
+    if (supabase) {
+      const { data: updated, error } = await supabase
+        .from('sensor_nodes')
+        .update({
+          name: body.name,
+          sector: body.sector,
+          latitude: body.latitude,
+          longitude: body.longitude,
+          elevation: body.elevationMeters,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('node_id', nodeId)
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Failed to update node in Supabase:', error);
+      }
+    }
+
+    // Also update local store if fallback is used
+    const store = getStore();
+    const existing = store.nodes.get(nodeId);
     const updatedNode: EdgeNode = {
       ...existing,
       id: nodeId,
-      nodeKey: body.nodeKey || existing?.nodeKey || `NODE-${nodeId}`,
-      name: body.name || existing?.name || `Edge Node ${nodeId}`,
+      nodeKey: body.nodeKey || existing?.nodeKey || `NODE-0${nodeId}`,
+      name: body.name || existing?.name || `Sensor Node ${nodeId}`,
       sector: body.sector || existing?.sector || `Sector ${nodeId}`,
       latitude: body.latitude ?? existing?.latitude ?? 37.75,
       longitude: body.longitude ?? existing?.longitude ?? -119.53,
@@ -47,7 +69,7 @@ export async function POST(req: NextRequest) {
       solarCurrentMa: body.solarCurrentMa ?? existing?.solarCurrentMa ?? 300,
       lastTelemetryAt: new Date().toISOString(),
       firmwareVersion: body.firmwareVersion || existing?.firmwareVersion || 'v1.4.2-lora433',
-      hardwareConfig: body.hardwareConfig || existing?.hardwareConfig || {
+      hardwareConfig: existing?.hardwareConfig || {
         mcu: 'ESP32 DevKit V1 (30-pin)',
         dhtPin: 27,
         mq2Pin: 34,

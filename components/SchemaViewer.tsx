@@ -7,125 +7,198 @@ import {
   Check, 
   Download, 
   Table, 
-  Key, 
-  ShieldCheck, 
-  Zap,
-  Layers,
   Code
 } from 'lucide-react';
 
 const FULL_SQL_DDL = `-- ==============================================================================
--- WILDFIRE COMMAND CENTER - ENTERPRISE POSTGRESQL / SUPABASE DATABASE SCHEMA
--- Multi-Tenant IoT Edge Telemetry & Real-Time Wildfire Incident Detection
+-- WILDFIRE COMMAND CENTER - SUPABASE POSTGRESQL SCHEMA (1-2 PHYSICAL NODE DEMO)
+-- Real LoRa Edge Nodes -> USB Base Station Gateway -> Python Bridge -> Supabase
 -- ==============================================================================
 
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
-
--- 1. ORGANIZATIONS (Multi-Tenant)
-CREATE TABLE IF NOT EXISTS organizations (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(255) NOT NULL,
-    slug VARCHAR(100) UNIQUE NOT NULL,
-    district_code VARCHAR(50),
-    contact_email VARCHAR(255) NOT NULL,
-    emergency_dispatch_phone VARCHAR(50),
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- 2. GATEWAYS (Base Station USB Receivers at Monitoring Desks)
+-- 1. BASE STATION GATEWAYS (Desk ESP32 Receiver connected via USB Serial)
 CREATE TABLE IF NOT EXISTS gateways (
-    id VARCHAR(50) PRIMARY KEY, -- 'GW-DESK-01'
-    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    gateway_id VARCHAR(50) PRIMARY KEY, -- e.g. 'GW-DESK-01'
     name VARCHAR(255) NOT NULL,
-    serial_port VARCHAR(50) DEFAULT '/dev/ttyUSB0',
-    baud_rate INTEGER DEFAULT 115200,
-    api_key_hash VARCHAR(255) NOT NULL,
-    status VARCHAR(50) DEFAULT 'ONLINE',
+    description TEXT,
+    latitude DECIMAL(10, 7),
+    longitude DECIMAL(10, 7),
+    location VARCHAR(255),
+    status VARCHAR(50) NOT NULL DEFAULT 'ONLINE', -- ONLINE, OFFLINE
     last_heartbeat TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    credential_hash VARCHAR(255),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 3. REMOTE EDGE NODES (Solar ESP32 LoRa 433 MHz Transmitters)
-CREATE TABLE IF NOT EXISTS edge_nodes (
-    id SERIAL PRIMARY KEY, -- NODE_ID 1, 2, 3...
-    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-    gateway_id VARCHAR(50) REFERENCES gateways(id) ON DELETE SET NULL,
-    node_key VARCHAR(50) UNIQUE NOT NULL,
+-- 2. SENSOR NODES (Autonomous Solar-Powered ESP32 LoRa 433 MHz Transmitters)
+CREATE TABLE IF NOT EXISTS sensor_nodes (
+    node_id INTEGER PRIMARY KEY, -- Matches hardware NODE_ID (1, 2) in C++ firmware
     name VARCHAR(255) NOT NULL,
-    sector VARCHAR(100) NOT NULL,
+    gateway_id VARCHAR(50) REFERENCES gateways(gateway_id) ON DELETE SET NULL,
     latitude DECIMAL(10, 7) NOT NULL,
     longitude DECIMAL(10, 7) NOT NULL,
-    elevation_meters INTEGER DEFAULT 0,
-    
-    -- Hardware Pinout Mappings
-    dht_pin INTEGER DEFAULT 27,        -- GPIO 27 (1-Wire DHT22)
-    mq2_pin INTEGER DEFAULT 34,        -- GPIO 34 (Analog ADC1_CH6 MQ-2)
-    flame_pin INTEGER DEFAULT 35,      -- GPIO 35 (Analog ADC1_CH7 IR Flame)
-    lora_freq_mhz DECIMAL(5, 2) DEFAULT 433.00,
-    lora_spreading_factor INTEGER DEFAULT 10,
-    
-    -- Power Bus & Calibrations
+    elevation INTEGER DEFAULT 0,
+    sector VARCHAR(100) NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'ONLINE', -- ONLINE, WARNING, CRITICAL, OFFLINE
     battery_voltage DECIMAL(4, 2) DEFAULT 4.0,
     battery_percentage INTEGER DEFAULT 90,
-    solar_charging BOOLEAN DEFAULT TRUE,
-    smoke_baseline_adc INTEGER DEFAULT 1385,
-    smoke_warning_adc INTEGER DEFAULT 1600,
-    smoke_critical_adc INTEGER DEFAULT 2200,
-    flame_threshold_adc INTEGER DEFAULT 100,
-    
-    status VARCHAR(50) DEFAULT 'ONLINE',
     last_telemetry_at TIMESTAMPTZ,
-    firmware_version VARCHAR(50) DEFAULT 'v1.4.2-lora433',
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 4. TELEMETRY READINGS (High-Frequency Time-Series Stream)
-CREATE TABLE IF NOT EXISTS telemetry_readings (
+-- 3. TELEMETRY (High-Frequency Time-Series Stream from LoRa Gateway)
+CREATE TABLE IF NOT EXISTS telemetry (
     id BIGSERIAL PRIMARY KEY,
-    node_id INTEGER NOT NULL REFERENCES edge_nodes(id) ON DELETE CASCADE,
-    gateway_id VARCHAR(50) REFERENCES gateways(id) ON DELETE SET NULL,
-    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    temperature DECIMAL(5, 2) NOT NULL, -- Celsius
-    humidity DECIMAL(5, 2) NOT NULL,    -- % Relative Humidity
-    smoke_adc INTEGER NOT NULL,          -- MQ-2 Raw ADC (0-4095)
-    flame_detected BOOLEAN NOT NULL,    -- Evaluated Optical Flame Boolean
-    flame_raw INTEGER NOT NULL,          -- IR Photodiode Analog ADC
-    rssi_dbm DECIMAL(5, 2) DEFAULT -78.0, -- LoRa RSSI
-    snr_db DECIMAL(4, 2) DEFAULT 8.5,     -- LoRa SNR
-    battery_volts DECIMAL(4, 2),        -- 18650 Cell Voltage
-    raw_payload TEXT NOT NULL           -- "1,28.4,45.2,1390,0"
+    node_id INTEGER NOT NULL REFERENCES sensor_nodes(node_id) ON DELETE CASCADE,
+    gateway_id VARCHAR(50) REFERENCES gateways(gateway_id) ON DELETE SET NULL,
+    temperature DECIMAL(5, 2) NOT NULL,           -- DHT22 Celsius
+    humidity DECIMAL(5, 2) NOT NULL,              -- DHT22 Relative Humidity %
+    smoke_adc INTEGER NOT NULL,                    -- MQ-2 Raw ADC (0 - 4095)
+    flame_detected BOOLEAN NOT NULL DEFAULT FALSE,-- IR Flame Boolean Evaluated
+    flame_raw INTEGER,                            -- IR Photodiode Analog ADC (if available)
+    rssi DECIMAL(5, 2) DEFAULT -75.0,             -- LoRa RSSI in dBm
+    snr DECIMAL(4, 2) DEFAULT 8.0,                -- LoRa SNR in dB
+    device_timestamp TIMESTAMPTZ,                 -- Edge device timestamp (if RTC equipped)
+    gateway_receive_timestamp TIMESTAMPTZ,        -- Timestamp when USB Gateway received LoRa packet
+    server_receive_timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(), -- Timestamp when Next.js API received POST
+    packet_sequence INTEGER,                      -- Packet sequence counter from gateway/node
+    raw_payload TEXT,                             -- Original LoRa UART line e.g. "1,28.4,45.2,1390,0"
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_telemetry_node_time ON telemetry_readings (node_id, recorded_at DESC);
-CREATE INDEX IF NOT EXISTS idx_telemetry_recorded_at ON telemetry_readings (recorded_at DESC);
+CREATE INDEX IF NOT EXISTS idx_telemetry_node_created ON telemetry (node_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_telemetry_created_at ON telemetry (created_at DESC);
 
--- 5. INCIDENT ALERTS & DISPATCH ACTIONS
-CREATE TABLE IF NOT EXISTS incident_alerts (
-    id VARCHAR(100) PRIMARY KEY,
-    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-    node_id INTEGER NOT NULL REFERENCES edge_nodes(id) ON DELETE CASCADE,
-    type VARCHAR(50) NOT NULL, -- 'FLAME_DETECTED', 'SMOKE_SPIKE', 'HIGH_TEMPERATURE'
-    severity VARCHAR(20) NOT NULL, -- 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'
+-- 4. INCIDENTS (Active Wildfire Detections and Alerts)
+CREATE TABLE IF NOT EXISTS incidents (
+    id VARCHAR(100) PRIMARY KEY,                  -- e.g. 'INC-FLAME-171239012-1'
+    node_id INTEGER NOT NULL REFERENCES sensor_nodes(node_id) ON DELETE CASCADE,
+    gateway_id VARCHAR(50) REFERENCES gateways(gateway_id) ON DELETE SET NULL,
+    detection_timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE', -- ACTIVE, ACKNOWLEDGED, RESOLVED
+    severity VARCHAR(20) NOT NULL DEFAULT 'CRITICAL', -- CRITICAL, HIGH, MEDIUM, LOW
     title VARCHAR(255) NOT NULL,
     message TEXT NOT NULL,
-    triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE', -- 'ACTIVE', 'ACKNOWLEDGED', 'RESOLVED'
-    acknowledged_at TIMESTAMPTZ,
-    acknowledged_by VARCHAR(255),
-    resolved_at TIMESTAMPTZ,
-    resolved_by VARCHAR(255),
-    sensor_snapshot JSONB NOT NULL
+    relevant_telemetry JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 6. SUPABASE ROW LEVEL SECURITY (RLS)
-ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS idx_incidents_status_severity ON incidents (status, severity, detection_timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_incidents_node ON incidents (node_id);
+
+-- 5. ROW LEVEL SECURITY (RLS) POLICIES
 ALTER TABLE gateways ENABLE ROW LEVEL SECURITY;
-ALTER TABLE edge_nodes ENABLE ROW LEVEL SECURITY;
-ALTER TABLE telemetry_readings ENABLE ROW LEVEL SECURITY;
-ALTER TABLE incident_alerts ENABLE ROW LEVEL SECURITY;`;
+ALTER TABLE sensor_nodes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE telemetry ENABLE ROW LEVEL SECURITY;
+ALTER TABLE incidents ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Allow public read on gateways" ON gateways FOR SELECT USING (true);
+CREATE POLICY "Allow public read on sensor_nodes" ON sensor_nodes FOR SELECT USING (true);
+CREATE POLICY "Allow public read on telemetry" ON telemetry FOR SELECT USING (true);
+CREATE POLICY "Allow public read on incidents" ON incidents FOR SELECT USING (true);
+
+-- 6. AUTOMATED TRIGGER: INCIDENT EVALUATION
+CREATE OR REPLACE FUNCTION fn_evaluate_telemetry_alert()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_node_name VARCHAR(255);
+    v_sector VARCHAR(100);
+BEGIN
+    SELECT name, sector INTO v_node_name, v_sector 
+    FROM sensor_nodes WHERE node_id = NEW.node_id;
+
+    -- Trigger optical flame incident if flame_detected is true OR flame_raw < 100
+    IF NEW.flame_detected = true OR (NEW.flame_raw IS NOT NULL AND NEW.flame_raw < 100) THEN
+        INSERT INTO incidents (
+            id, node_id, gateway_id, detection_timestamp, status, severity, title, message, relevant_telemetry, created_at, updated_at
+        ) VALUES (
+            'INC-FLAME-' || floor(extract(epoch from NOW()) * 1000)::text || '-' || NEW.node_id::text,
+            NEW.node_id,
+            NEW.gateway_id,
+            NOW(),
+            'ACTIVE',
+            'CRITICAL',
+            'OPTICAL FLAME CONFIRMED',
+            'IR Photodiode detected active open flame at ' || COALESCE(v_node_name, 'Node ' || NEW.node_id::text) || ' (' || COALESCE(v_sector, 'Forest Sector') || ')',
+            jsonb_build_object(
+                'temperature', NEW.temperature,
+                'humidity', NEW.humidity,
+                'smoke_adc', NEW.smoke_adc,
+                'flame_detected', true,
+                'flame_raw', NEW.flame_raw,
+                'rssi', NEW.rssi
+            ),
+            NOW(),
+            NOW()
+        );
+
+        UPDATE sensor_nodes 
+        SET status = 'CRITICAL', 
+            last_telemetry_at = NEW.server_receive_timestamp,
+            updated_at = NOW()
+        WHERE node_id = NEW.node_id;
+
+    -- Trigger smoke spike incident if smoke ADC > 2000
+    ELSIF NEW.smoke_adc > 2000 THEN
+        INSERT INTO incidents (
+            id, node_id, gateway_id, detection_timestamp, status, severity, title, message, relevant_telemetry, created_at, updated_at
+        ) VALUES (
+            'INC-SMOKE-' || floor(extract(epoch from NOW()) * 1000)::text || '-' || NEW.node_id::text,
+            NEW.node_id,
+            NEW.gateway_id,
+            NOW(),
+            'ACTIVE',
+            'CRITICAL',
+            'CRITICAL SMOKE DENSITY SPIKE',
+            'MQ-2 particulate reading ' || NEW.smoke_adc || ' ADC exceeds critical threshold at ' || COALESCE(v_node_name, 'Node ' || NEW.node_id::text),
+            jsonb_build_object(
+                'temperature', NEW.temperature,
+                'humidity', NEW.humidity,
+                'smoke_adc', NEW.smoke_adc,
+                'flame_detected', false,
+                'flame_raw', NEW.flame_raw,
+                'rssi', NEW.rssi
+            ),
+            NOW(),
+            NOW()
+        );
+
+        UPDATE sensor_nodes 
+        SET status = 'CRITICAL', 
+            last_telemetry_at = NEW.server_receive_timestamp,
+            updated_at = NOW()
+        WHERE node_id = NEW.node_id;
+
+    -- Normal telemetry: update last received timestamp
+    ELSE
+        UPDATE sensor_nodes 
+        SET last_telemetry_at = NEW.server_receive_timestamp,
+            updated_at = NOW()
+        WHERE node_id = NEW.node_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_evaluate_telemetry ON telemetry;
+CREATE TRIGGER trg_evaluate_telemetry
+AFTER INSERT ON telemetry
+FOR EACH ROW
+EXECUTE FUNCTION fn_evaluate_telemetry_alert();
+
+-- 7. INITIAL DEMONSTRATION SEED DATA
+INSERT INTO gateways (gateway_id, name, description, location, status) 
+VALUES ('GW-DESK-01', 'Command Desk USB Gateway', 'Desk ESP32 Receiver running at 115200 baud', 'Monitoring Desk Alpha', 'ONLINE')
+ON CONFLICT (gateway_id) DO NOTHING;
+
+INSERT INTO sensor_nodes (node_id, name, gateway_id, latitude, longitude, elevation, sector, status)
+VALUES 
+  (1, 'Ridge Sensor Node 1', 'GW-DESK-01', 37.7510, -119.5320, 1850, 'Sector 4-A (North Ridge)', 'ONLINE'),
+  (2, 'Pine Creek Node 2', 'GW-DESK-01', 37.7460, -119.5280, 1720, 'Sector 4-B (Pine Gulch)', 'ONLINE')
+ON CONFLICT (node_id) DO NOTHING;`;
 
 export function SchemaViewer() {
   const [copied, setCopied] = useState(false);
@@ -142,73 +215,75 @@ export function SchemaViewer() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'wildfire_command_center_schema.sql';
+    a.download = 'wildfire_supabase_schema.sql';
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const tableDefinitions = [
     {
-      name: 'organizations',
-      desc: 'Multi-tenant forest monitoring districts (e.g. Sierra National Forest, Yosemite District)',
-      cols: [
-        { name: 'id', type: 'UUID', key: 'PK', desc: 'Unique tenant identifier' },
-        { name: 'name', type: 'VARCHAR(255)', key: '', desc: 'District or park authority name' },
-        { name: 'slug', type: 'VARCHAR(100)', key: 'UQ', desc: 'Tenant URL slug' },
-        { name: 'emergency_dispatch_phone', type: 'VARCHAR(50)', key: '', desc: 'Direct radio / phone dispatch' },
-      ],
-    },
-    {
       name: 'gateways',
-      desc: 'Base Station ESP32 USB desk gateways receiving 433 MHz LoRa packets',
+      desc: 'Desk Base Station ESP32 USB receiver gateways ingesting 433 MHz LoRa packets',
       cols: [
-        { name: 'id', type: 'VARCHAR(50)', key: 'PK', desc: 'e.g. GW-DESK-01' },
-        { name: 'organization_id', type: 'UUID', key: 'FK', desc: 'References organizations.id' },
-        { name: 'serial_port', type: 'VARCHAR(50)', key: '', desc: '/dev/ttyUSB0 or COM3' },
-        { name: 'baud_rate', type: 'INTEGER', key: '', desc: '115200' },
+        { name: 'gateway_id', type: 'VARCHAR(50)', key: 'PK', desc: 'e.g. GW-DESK-01' },
+        { name: 'name', type: 'VARCHAR(255)', key: '', desc: 'Gateway display name' },
+        { name: 'description', type: 'TEXT', key: '', desc: 'Hardware & location notes' },
+        { name: 'latitude', type: 'DECIMAL(10,7)', key: '', desc: 'Base station latitude' },
+        { name: 'longitude', type: 'DECIMAL(10,7)', key: '', desc: 'Base station longitude' },
+        { name: 'location', type: 'VARCHAR(255)', key: '', desc: 'Physical deployment location' },
         { name: 'status', type: 'VARCHAR(50)', key: '', desc: 'ONLINE, OFFLINE' },
+        { name: 'last_heartbeat', type: 'TIMESTAMPTZ', key: '', desc: 'Last bridge communication timestamp' },
       ],
     },
     {
-      name: 'edge_nodes',
-      desc: 'Solar-powered remote ESP32 LoRa transmitter nodes deployed in forest sectors',
+      name: 'sensor_nodes',
+      desc: 'Physical solar-powered ESP32 LoRa transmitter nodes deployed in forest sectors',
       cols: [
-        { name: 'id', type: 'SERIAL', key: 'PK', desc: 'Matches NODE_ID in C++ firmware' },
-        { name: 'node_key', type: 'VARCHAR(50)', key: 'UQ', desc: 'NODE-01, NODE-02...' },
+        { name: 'node_id', type: 'INTEGER', key: 'PK', desc: 'Hardware NODE_ID (1, 2) in C++ firmware' },
+        { name: 'name', type: 'VARCHAR(255)', key: '', desc: 'e.g. Ridge Sensor Node 1' },
+        { name: 'gateway_id', type: 'VARCHAR(50)', key: 'FK', desc: 'References gateways.gateway_id' },
+        { name: 'latitude', type: 'DECIMAL(10,7)', key: '', desc: 'Geographic latitude coordinate' },
+        { name: 'longitude', type: 'DECIMAL(10,7)', key: '', desc: 'Geographic longitude coordinate' },
+        { name: 'elevation', type: 'INTEGER', key: '', desc: 'Elevation in meters above sea level' },
         { name: 'sector', type: 'VARCHAR(100)', key: '', desc: 'Forest tactical sector' },
-        { name: 'dht_pin', type: 'INTEGER', key: '', desc: 'GPIO 27 (DHT22 Digital)' },
-        { name: 'mq2_pin', type: 'INTEGER', key: '', desc: 'GPIO 34 (MQ-2 ADC1_CH6)' },
-        { name: 'flame_pin', type: 'INTEGER', key: '', desc: 'GPIO 35 (IR Flame ADC1_CH7)' },
-        { name: 'smoke_baseline_adc', type: 'INTEGER', key: '', desc: '~1385 ADC clean air' },
-        { name: 'flame_threshold_adc', type: 'INTEGER', key: '', desc: '< 100 ADC triggers fire alarm' },
+        { name: 'status', type: 'VARCHAR(50)', key: '', desc: 'ONLINE, WARNING, CRITICAL, OFFLINE' },
+        { name: 'battery_voltage', type: 'DECIMAL(4,2)', key: '', desc: '3.2V - 4.2V 18650 Li-ion cell' },
+        { name: 'last_telemetry_at', type: 'TIMESTAMPTZ', key: '', desc: 'UTC timestamp of last received packet' },
       ],
     },
     {
-      name: 'telemetry_readings',
+      name: 'telemetry',
       desc: 'High-frequency time-series table storing real-time LoRa environmental readings',
       cols: [
-        { name: 'id', type: 'BIGSERIAL', key: 'PK', desc: 'Monotonically increasing sequence' },
-        { name: 'node_id', type: 'INTEGER', key: 'FK', desc: 'References edge_nodes.id' },
-        { name: 'recorded_at', type: 'TIMESTAMPTZ', key: 'IDX', desc: 'UTC ingestion timestamp' },
-        { name: 'temperature', type: 'DECIMAL(5,2)', key: '', desc: 'Celsius from DHT22' },
-        { name: 'humidity', type: 'DECIMAL(5,2)', key: '', desc: '% from DHT22' },
-        { name: 'smoke_adc', type: 'INTEGER', key: '', desc: 'Raw analog MQ-2 value' },
-        { name: 'flame_detected', type: 'BOOLEAN', key: '', desc: 'Optical flame trigger flag' },
-        { name: 'flame_raw', type: 'INTEGER', key: '', desc: 'IR Photodiode analog ADC' },
-        { name: 'rssi_dbm', type: 'DECIMAL(5,2)', key: '', desc: 'LoRa RSSI signal power' },
-        { name: 'raw_payload', type: 'TEXT', key: '', desc: 'Original UART CSV/JSON payload' },
+        { name: 'id', type: 'BIGSERIAL', key: 'PK', desc: 'Monotonically increasing sequence ID' },
+        { name: 'node_id', type: 'INTEGER', key: 'FK', desc: 'References sensor_nodes.node_id' },
+        { name: 'gateway_id', type: 'VARCHAR(50)', key: 'FK', desc: 'References gateways.gateway_id' },
+        { name: 'temperature', type: 'DECIMAL(5,2)', key: '', desc: 'DHT22 Celsius temperature' },
+        { name: 'humidity', type: 'DECIMAL(5,2)', key: '', desc: 'DHT22 Relative humidity %' },
+        { name: 'smoke_adc', type: 'INTEGER', key: '', desc: 'Raw analog MQ-2 value (0 - 4095)' },
+        { name: 'flame_detected', type: 'BOOLEAN', key: '', desc: 'Evaluated optical flame boolean' },
+        { name: 'flame_raw', type: 'INTEGER', key: '', desc: 'IR Photodiode analog ADC value' },
+        { name: 'rssi', type: 'DECIMAL(5,2)', key: '', desc: 'LoRa RSSI signal power in dBm' },
+        { name: 'snr', type: 'DECIMAL(4,2)', key: '', desc: 'LoRa SNR signal to noise ratio' },
+        { name: 'device_timestamp', type: 'TIMESTAMPTZ', key: '', desc: 'Timestamp from edge sensor node' },
+        { name: 'gateway_receive_timestamp', type: 'TIMESTAMPTZ', key: '', desc: 'Timestamp when gateway received packet' },
+        { name: 'server_receive_timestamp', type: 'TIMESTAMPTZ', key: 'IDX', desc: 'Timestamp when API received POST' },
+        { name: 'raw_payload', type: 'TEXT', key: '', desc: 'Original UART LoRa line payload' },
       ],
     },
     {
-      name: 'incident_alerts',
-      desc: 'Wildfire incidents and emergency dispatch tracking',
+      name: 'incidents',
+      desc: 'Active wildfire detections, optical flame alerts, and dispatch status',
       cols: [
-        { name: 'id', type: 'VARCHAR(100)', key: 'PK', desc: 'ALT-FLAME-171239012-1' },
-        { name: 'node_id', type: 'INTEGER', key: 'FK', desc: 'Originating edge node' },
-        { name: 'type', type: 'VARCHAR(50)', key: '', desc: 'FLAME_DETECTED, SMOKE_SPIKE' },
-        { name: 'severity', type: 'VARCHAR(20)', key: '', desc: 'CRITICAL, HIGH, MEDIUM' },
-        { name: 'status', type: 'VARCHAR(30)', key: '', desc: 'ACTIVE, ACKNOWLEDGED, RESOLVED' },
-        { name: 'sensor_snapshot', type: 'JSONB', key: '', desc: 'Frozen reading values at trigger' },
+        { name: 'id', type: 'VARCHAR(100)', key: 'PK', desc: 'e.g. INC-FLAME-171239012-1' },
+        { name: 'node_id', type: 'INTEGER', key: 'FK', desc: 'Originating sensor node' },
+        { name: 'gateway_id', type: 'VARCHAR(50)', key: 'FK', desc: 'Receiving gateway' },
+        { name: 'detection_timestamp', type: 'TIMESTAMPTZ', key: 'IDX', desc: 'Trigger timestamp' },
+        { name: 'status', type: 'VARCHAR(30)', key: 'IDX', desc: 'ACTIVE, ACKNOWLEDGED, RESOLVED' },
+        { name: 'severity', type: 'VARCHAR(20)', key: '', desc: 'CRITICAL, HIGH, MEDIUM, LOW' },
+        { name: 'title', type: 'VARCHAR(255)', key: '', desc: 'Incident headline' },
+        { name: 'message', type: 'TEXT', key: '', desc: 'Detailed incident alert message' },
+        { name: 'relevant_telemetry', type: 'JSONB', key: '', desc: 'Sensor snapshot at time of trigger' },
       ],
     },
   ];
@@ -221,11 +296,11 @@ export function SchemaViewer() {
           <div className="flex items-center gap-2">
             <Database className="w-4 h-4 text-amber-500" />
             <h2 className="text-sm font-bold uppercase tracking-wider text-slate-200 font-mono">
-              PostgreSQL / Supabase Database Architecture
+              Supabase PostgreSQL Database Architecture (Physical Demonstration)
             </h2>
           </div>
           <p className="text-xs text-slate-400 mt-1 font-mono">
-            Production relational schema designed for multi-tenant isolation, high-rate time-series ingestion, and automated incident generation.
+            Clean persistent relational schema for 1–2 physical LoRa nodes, USB Desk Gateway, time-series telemetry, and incident triggers.
           </p>
         </div>
 

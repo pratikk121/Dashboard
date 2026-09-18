@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStore, processIngestion } from '@/lib/store';
+import { persistTelemetryReading, getTelemetryReadings } from '@/lib/db/service';
 import { IngestionPayload } from '@/lib/types';
 
 /**
  * POST /api/telemetry
  * Endpoint invoked by the Python Local Bridge script (bridge.py)
+ * Persists directly to Supabase PostgreSQL (telemetry and incidents tables).
  * Accepts:
  *  - JSON object with { nodeId, temperature, humidity, smokeAdc, flameDetected, flameRaw, rssi, snr, rawPayload, gatewayId }
  *  - OR direct string payload in body or JSON: "1,28.4,45.2,1390,0"
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = processIngestion(payload);
+    const result = await persistTelemetryReading(payload);
 
     return NextResponse.json({
       success: true,
@@ -50,28 +51,23 @@ export async function POST(req: NextRequest) {
 
 /**
  * GET /api/telemetry
- * Fetch recent telemetry readings with optional query params:
- *   ?nodeId=1&limit=50
+ * Fetch persistent telemetry readings from Supabase with optional query params:
+ *   ?nodeId=1&limit=80
  */
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const nodeIdParam = searchParams.get('nodeId');
     const limitParam = searchParams.get('limit');
-    const limit = limitParam ? parseInt(limitParam, 10) : 50;
+    const limit = limitParam ? parseInt(limitParam, 10) : 80;
+    const nodeId = nodeIdParam ? parseInt(nodeIdParam, 10) : undefined;
 
-    const store = getStore();
-    let readings = store.telemetry;
-
-    if (nodeIdParam) {
-      const nodeId = parseInt(nodeIdParam, 10);
-      readings = readings.filter((r) => r.nodeId === nodeId);
-    }
+    const { readings, totalBuffered } = await getTelemetryReadings({ nodeId, limit });
 
     return NextResponse.json({
-      readings: readings.slice(0, Math.min(limit, 200)),
-      totalBuffered: store.telemetry.length,
-      packetCounter: store.packetCounter,
+      readings,
+      totalBuffered,
+      packetCounter: totalBuffered,
     });
   } catch (error: unknown) {
     const errMessage = error instanceof Error ? error.message : 'Failed to retrieve telemetry';
