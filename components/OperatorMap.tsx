@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import 'leaflet/dist/leaflet.css';
 import { EdgeNode, GatewayWithNodes, IncidentAlert, TelemetryReading } from '@/lib/types';
 import { STALENESS_THRESHOLDS, DeviceHealthState } from '@/lib/hooks/useRealtimeDashboard';
 import { Crosshair, AlertTriangle, Layers, Map as MapIcon, Globe } from 'lucide-react';
@@ -31,7 +32,11 @@ export function OperatorMap({
 
   // Tile Providers: Legitimate endpoints without watermarks
   // 1. CARTO Basemaps (if API key provided) or standard OpenStreetMap (zero watermark)
-  const cartoApiKey = process.env.NEXT_PUBLIC_CARTO_API_KEY || process.env.NEXT_PUBLIC_MAP_API_KEY || '';
+  const cartoApiKey =
+    process.env.NEXT_PUBLIC_CARTO_API_KEY ||
+    process.env.NEXT_PUBLIC_MAP_API_KEY ||
+    'cb1_3pyf_1_110a531c00726b777f00288c';
+
   const standardTileUrl = cartoApiKey
     ? `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?api_key=${cartoApiKey}`
     : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -41,13 +46,15 @@ export function OperatorMap({
     : '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
 
   // 2. Esri World Imagery (Legitimate satellite layer for non-commercial/educational GIS)
-  const satelliteTileUrl = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  // Expected structure: https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}
+  const satelliteTileUrl = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
   const satelliteAttribution = 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community';
 
   // 1. Initialize Leaflet Map on Mount
   useEffect(() => {
     if (typeof window === 'undefined' || !mapContainerRef.current) return;
     let isCancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
 
     async function initMap() {
       const L = (await import('leaflet')).default;
@@ -83,12 +90,38 @@ export function OperatorMap({
       markersGroupRef.current = markersGroup;
 
       setIsMapReady(true);
+
+      // Invalidate size after mounting to guarantee container dimensions are recognized
+      setTimeout(() => {
+        if (!isCancelled && mapInstanceRef.current) {
+          mapInstanceRef.current.invalidateSize();
+        }
+      }, 100);
+
+      setTimeout(() => {
+        if (!isCancelled && mapInstanceRef.current) {
+          mapInstanceRef.current.invalidateSize();
+        }
+      }, 400);
+
+      // Auto-invalidate when container size changes
+      if (typeof ResizeObserver !== 'undefined' && mapContainerRef.current) {
+        resizeObserver = new ResizeObserver(() => {
+          if (mapInstanceRef.current) {
+            mapInstanceRef.current.invalidateSize();
+          }
+        });
+        resizeObserver.observe(mapContainerRef.current);
+      }
     }
 
     initMap();
 
     return () => {
       isCancelled = true;
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
@@ -97,19 +130,24 @@ export function OperatorMap({
   }, [standardTileUrl, standardAttribution, cartoApiKey]);
 
   // Handle Layer Switching (Standard Map vs Satellite)
+  // Ensures only ONE base layer is visible at a time
   const switchLayer = async (layerType: 'map' | 'satellite') => {
     if (!mapInstanceRef.current || activeLayer === layerType) return;
     const L = (await import('leaflet')).default;
     const map = mapInstanceRef.current;
 
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-    }
+    // Remove any existing TileLayer instances to prevent stacking
+    map.eachLayer((layer: any) => {
+      if (layer instanceof L.TileLayer) {
+        map.removeLayer(layer);
+      }
+    });
 
     if (layerType === 'satellite') {
       const satLayer = L.tileLayer(satelliteTileUrl, {
         maxZoom: 19,
         attribution: satelliteAttribution,
+        tms: false,
       }).addTo(map);
       tileLayerRef.current = satLayer;
     } else {
@@ -121,6 +159,7 @@ export function OperatorMap({
       tileLayerRef.current = mapLayer;
     }
 
+    map.invalidateSize();
     setActiveLayer(layerType);
   };
 
@@ -400,9 +439,13 @@ export function OperatorMap({
   const hasActiveFire = alerts.some((a) => a.status === 'ACTIVE' && a.severity === 'CRITICAL');
 
   return (
-    <div className="relative w-full h-full min-h-[460px] bg-slate-100 rounded-md overflow-hidden border border-slate-200 shadow-sm">
+    <div className="relative w-full h-[500px] min-h-[460px] bg-slate-100 rounded-md overflow-hidden border border-slate-200 shadow-sm">
       {/* Map DOM Container */}
-      <div ref={mapContainerRef} className="w-full h-full min-h-[460px] z-0" />
+      <div
+        ref={mapContainerRef}
+        className="w-full h-full min-h-[460px] z-0"
+        style={{ width: '100%', height: '100%' }}
+      />
 
       {/* Top Left: Clean Map Layer Switcher [Map] [Satellite] */}
       <div className="absolute top-3 left-3 z-10 bg-white/95 border border-slate-300 rounded shadow-sm p-0.5 flex items-center gap-0.5 text-xs font-medium">
