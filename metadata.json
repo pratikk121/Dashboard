@@ -1,0 +1,6 @@
+{
+  "name": "Wildfire Command Center",
+  "description": "Cloud-tier IoT wildfire monitoring platform with multi-tenant edge node fleet management, real-time LoRa telemetry ingestion, and operator incident dispatch.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
