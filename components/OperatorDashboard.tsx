@@ -8,7 +8,6 @@ import { ActiveIncidentsPanel } from '@/components/ActiveIncidentsPanel';
 import { LiveTelemetryPanel } from '@/components/LiveTelemetryPanel';
 import { DeviceHealthPanel } from '@/components/DeviceHealthPanel';
 import { TelemetryCharts } from '@/components/TelemetryCharts';
-import { Compass, Flame } from 'lucide-react';
 
 // Dynamically import Leaflet GIS Map with SSR disabled
 const OperatorMap = dynamic(
@@ -16,9 +15,8 @@ const OperatorMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-full h-full min-h-[420px] bg-slate-950 rounded-lg flex flex-col items-center justify-center border border-slate-800 text-xs font-mono text-slate-500">
-        <Compass className="w-8 h-8 text-amber-500/60 animate-spin mb-2" />
-        <span>INITIALIZING GIS TOPOLOGY...</span>
+      <div className="w-full h-full min-h-[460px] bg-slate-100 rounded-md flex items-center justify-center border border-slate-200 text-xs text-slate-500">
+        Loading geographic map...
       </div>
     ),
   }
@@ -51,97 +49,35 @@ export function OperatorDashboard({
   getGatewayHealth,
   onRefresh,
 }: OperatorDashboardProps) {
-  const activeFireAlert = alerts.find(
-    (a) => a.status === 'ACTIVE' && a.severity === 'CRITICAL'
-  );
-
   return (
-    <div className="space-y-6">
-      {/* Active Fire Critical Emergency Banner (Top Priority) */}
-      {activeFireAlert && (
-        <div className="rounded-lg border-2 border-rose-600 bg-rose-950/70 p-4 shadow-xl shadow-rose-950/60">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded bg-rose-700 text-white animate-pulse mt-0.5">
-                <Flame className="w-6 h-6 fill-white" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-rose-700 text-white font-mono text-xs font-black uppercase tracking-wider">
-                    CRITICAL ACTIVE FIRE ALARM
-                  </span>
-                  <h2 className="font-bold text-white text-base font-mono">
-                    {activeFireAlert.title} — {activeFireAlert.nodeName || activeFireAlert.nodeId}
-                  </h2>
-                </div>
-                <p className="text-sm text-rose-200 mt-1 font-mono">
-                  {activeFireAlert.message}
-                </p>
-                <div className="text-xs text-rose-400 font-mono mt-1">
-                  Triggered: {new Date(activeFireAlert.triggeredAt).toLocaleTimeString()} • Node: {activeFireAlert.nodeId}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 self-end md:self-center">
-              <button
-                onClick={() => onAcknowledgeAlert(activeFireAlert.id)}
-                className="px-3 py-1.5 rounded bg-amber-700 hover:bg-amber-600 text-white text-xs font-mono font-bold shadow transition-colors"
-              >
-                Acknowledge Alarm
-              </button>
-              <button
-                onClick={() => onResolveAlert(activeFireAlert.id)}
-                className="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-mono font-bold shadow transition-colors"
-              >
-                Clear Incident
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Main Operations Grid: GIS Map (Left) + Active Incidents (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: GIS Map (7 cols) */}
-        <div className="lg:col-span-7 flex flex-col space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-300">
-              <Compass className="w-4 h-4 text-amber-500" />
-              <span>GEOGRAPHIC INFORMATION SYSTEM (GIS) COVERAGE</span>
-            </div>
-            <div className="text-[11px] font-mono text-slate-500">
-              Registered Coordinates View
-            </div>
-          </div>
-
-          <div className="flex-1 min-h-[440px] rounded-lg overflow-hidden">
-            <OperatorMap
-              nodes={nodes}
-              gateways={gateways}
-              telemetry={telemetry}
-              alerts={alerts}
-              selectedNodeId={selectedNodeId}
-              onSelectNode={setSelectedNodeId}
-            />
-          </div>
+    <div className="space-y-5">
+      {/* Primary Operations Grid: Dominant Map (Left) + Active Incidents (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Map dominates 8 columns */}
+        <div className="lg:col-span-8 h-full min-h-[480px]">
+          <OperatorMap
+            nodes={nodes}
+            gateways={gateways}
+            telemetry={telemetry}
+            alerts={alerts}
+            selectedNodeId={selectedNodeId}
+            onSelectNode={setSelectedNodeId}
+          />
         </div>
 
-        {/* Right Column: Active Incidents & Alarms (5 cols) */}
-        <div className="lg:col-span-5 flex flex-col space-y-2">
-          <div className="flex-1 min-h-[440px]">
-            <ActiveIncidentsPanel
-              alerts={alerts}
-              nodes={nodes}
-              onAcknowledgeAlert={onAcknowledgeAlert}
-              onResolveAlert={onResolveAlert}
-              onSelectNode={setSelectedNodeId}
-            />
-          </div>
+        {/* Active Incidents occupies 4 columns */}
+        <div className="lg:col-span-4 h-full min-h-[480px]">
+          <ActiveIncidentsPanel
+            alerts={alerts}
+            nodes={nodes}
+            onAcknowledgeAlert={onAcknowledgeAlert}
+            onResolveAlert={onResolveAlert}
+            onSelectNode={setSelectedNodeId}
+          />
         </div>
       </div>
 
-      {/* Below Section 1: Live Telemetry Gauges for Selected Node */}
+      {/* Selected Sensor Telemetry */}
       <div>
         <LiveTelemetryPanel
           nodes={nodes}
@@ -153,7 +89,7 @@ export function OperatorDashboard({
         />
       </div>
 
-      {/* Below Section 2: Network & Gateway Fleet Health */}
+      {/* Device Health Status Table */}
       <div>
         <DeviceHealthPanel
           gateways={gateways}
@@ -166,7 +102,7 @@ export function OperatorDashboard({
         />
       </div>
 
-      {/* Below Section 3: Historical Telemetry Charts */}
+      {/* Historical Telemetry Charts & Log */}
       <div>
         <TelemetryCharts
           telemetry={telemetry}

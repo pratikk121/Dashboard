@@ -8,7 +8,6 @@ import { SchemaViewer } from '@/components/SchemaViewer';
 import { DeviceManagement } from '@/components/DeviceManagement';
 import { useRealtimeDashboard } from '@/lib/hooks/useRealtimeDashboard';
 import { EdgeNode } from '@/lib/types';
-import { Radio } from 'lucide-react';
 
 export default function WildfireCommandCenterPage() {
   const [activeTab, setActiveTab] = useState<'operations' | 'devices' | 'hardware' | 'schema'>('operations');
@@ -46,8 +45,8 @@ export default function WildfireCommandCenterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-amber-500 selection:text-slate-950">
-      {/* Realtime SCADA Navigation Header */}
+    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col font-sans">
+      {/* Operations Header */}
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -57,17 +56,12 @@ export default function WildfireCommandCenterPage() {
         onRefresh={refreshAll}
       />
 
-      {/* Main Operations Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+      {/* Main Operations Canvas */}
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-5">
         {isLoading && nodes.length === 0 ? (
-          <div className="py-20 text-center font-mono text-xs text-slate-400">
-            <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-amber-500 mb-3" />
-            <div className="tracking-widest uppercase text-slate-300 font-bold">
-              Connecting to Physical Hardware Ingestion Pipeline...
-            </div>
-            <div className="text-[11px] text-slate-500 mt-1">
-              Establishing Realtime subscriptions on PostgreSQL tables
-            </div>
+          <div className="py-24 text-center text-xs text-slate-500 font-medium">
+            <div className="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-slate-700 mb-3" />
+            <div>Loading Operations Center and connecting to Realtime stream...</div>
           </div>
         ) : (
           <>
@@ -105,17 +99,17 @@ export default function WildfireCommandCenterPage() {
         )}
       </main>
 
-      {/* Persistent EOC Operational Footer */}
-      <footer className="bg-slate-950 border-t border-slate-900 py-3 px-4 text-xs font-mono text-slate-500 text-center">
+      {/* Operations Footer */}
+      <footer className="bg-white border-t border-slate-200 py-3 px-4 text-xs text-slate-500 text-center">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className={`w-2 h-2 rounded-full inline-block ${isRealtimeConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-            <span>Wildfire Emergency Operations Center</span>
+            <span className={`w-2 h-2 rounded-full inline-block ${isRealtimeConnected ? 'bg-emerald-600' : 'bg-amber-600'}`} />
+            <span className="font-semibold text-slate-700">Wildfire Operations Center</span>
             <span>•</span>
-            <span>Physical LoRa Demo Pipeline (ESP32 + SX1278 433 MHz)</span>
+            <span>LoRa 433 MHz Physical Demonstration</span>
           </div>
-          <div className="text-slate-600">
-            Authoritative Ingestion: USB Serial &rarr; Python Bridge &rarr; Next.js API &rarr; Supabase PostgreSQL
+          <div className="text-slate-500">
+            Authoritative Pipeline: ESP32 Sensor &rarr; SX1278 LoRa &rarr; Gateway &rarr; USB Serial &rarr; Python Bridge &rarr; Next.js &rarr; Supabase
           </div>
         </div>
       </footer>
