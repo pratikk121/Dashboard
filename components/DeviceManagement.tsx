@@ -13,19 +13,12 @@ import {
   AlertTriangle, 
   CheckCircle2, 
   Layers, 
-  MapPin, 
-  Clock, 
-  Battery, 
   X, 
-  SlidersHorizontal,
   ChevronRight,
-  ShieldAlert,
   Info
 } from 'lucide-react';
 import { 
   GatewayWithNodes, 
-  GatewayInput, 
-  SensorNodeInput, 
   EdgeNode, 
   NodeStatus 
 } from '@/lib/types';
@@ -189,7 +182,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
     const cleanName = gwFormName.trim();
 
     if (!cleanId) {
-      setGwFormError('Gateway ID is required (e.g. GW-DEMO-02).');
+      setGwFormError('Gateway ID is required (e.g. GW-DESK-01).');
       return;
     }
     if (!/^[A-Za-z0-9_-]+$/.test(cleanId)) {
@@ -215,7 +208,6 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
     setGwSubmitting(true);
     try {
       if (isEdit) {
-        // PATCH
         const res = await fetch('/api/gateways', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -240,7 +232,6 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
         });
         setEditingGateway(null);
       } else {
-        // POST
         const res = await fetch('/api/gateways', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -261,7 +252,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
 
         setStatusMessage({
           type: 'success',
-          text: `Physical Gateway '${cleanId}' successfully registered.`,
+          text: `Gateway '${cleanId}' successfully registered.`,
         });
         setShowAddGatewayModal(false);
       }
@@ -307,7 +298,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
     setNodeFormId('');
     setNodeFormName('');
     setNodeFormGwId(defaultGwId || (gateways[0]?.gateway_id ?? 'GW-DESK-01'));
-    setNodeFormSector('Sector Alpha');
+    setNodeFormSector('Sector 4-A');
     setNodeFormLat('37.7500');
     setNodeFormLng('-119.5300');
     setNodeFormElevation('1800');
@@ -348,7 +339,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
     const cleanSector = nodeFormSector.trim();
 
     if (!cleanId) {
-      setNodeFormError('Sensor Node ID is required (e.g. NODE-DEMO-03).');
+      setNodeFormError('Sensor Node ID is required (e.g. NODE-DEMO-01).');
       return;
     }
     if (!/^[A-Za-z0-9_-]+$/.test(cleanId)) {
@@ -388,7 +379,6 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
     setNodeSubmitting(true);
     try {
       if (isEdit) {
-        // PATCH
         const res = await fetch('/api/nodes', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -414,7 +404,6 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
         });
         setEditingNode(null);
       } else {
-        // POST
         const res = await fetch('/api/nodes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -436,7 +425,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
 
         setStatusMessage({
           type: 'success',
-          text: `Physical Sensor Node '${cleanId}' registered and assigned to Gateway '${cleanGwId}'.`,
+          text: `Sensor Node '${cleanId}' registered and assigned to Gateway '${cleanGwId}'.`,
         });
         setShowAddNodeModal(false);
       }
@@ -480,19 +469,18 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
   // Filtered lists based on search
   const filteredGateways = useMemo(() => {
     if (!searchQuery.trim()) return gateways;
-    const q = searchQuery.toLowerCase().trim();
-    return gateways.filter((gw) => 
-      gw.gateway_id.toLowerCase().includes(q) ||
-      gw.name.toLowerCase().includes(q) ||
-      (gw.location && gw.location.toLowerCase().includes(q)) ||
-      (gw.description && gw.description.toLowerCase().includes(q))
+    const q = searchQuery.toLowerCase();
+    return gateways.filter((g) =>
+      g.gateway_id.toLowerCase().includes(q) ||
+      g.name.toLowerCase().includes(q) ||
+      (g.location && g.location.toLowerCase().includes(q))
     );
   }, [gateways, searchQuery]);
 
   const filteredNodes = useMemo(() => {
     if (!searchQuery.trim()) return nodes;
-    const q = searchQuery.toLowerCase().trim();
-    return nodes.filter((n) => 
+    const q = searchQuery.toLowerCase();
+    return nodes.filter((n) =>
       n.id.toLowerCase().includes(q) ||
       n.name.toLowerCase().includes(q) ||
       n.sector.toLowerCase().includes(q) ||
@@ -504,67 +492,64 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
   const getNodeStatusBadge = (status: NodeStatus) => {
     switch (status) {
       case 'ONLINE':
-        return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40';
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'WARNING':
-        return 'bg-amber-500/20 text-amber-400 border-amber-500/40';
+        return 'bg-amber-50 text-amber-800 border-amber-200';
       case 'CRITICAL':
-        return 'bg-rose-600/30 text-rose-400 border-rose-500/50 animate-pulse';
+        return 'bg-red-50 text-red-700 border-red-200 animate-pulse';
       case 'REGISTERED':
-        return 'bg-sky-500/20 text-sky-400 border-sky-500/40';
+        return 'bg-sky-50 text-sky-700 border-sky-200';
       case 'OFFLINE':
-        return 'bg-zinc-700/40 text-zinc-400 border-zinc-600/40';
+        return 'bg-slate-100 text-slate-600 border-slate-200';
       case 'INACTIVE':
       default:
-        return 'bg-slate-800 text-slate-500 border-slate-700';
+        return 'bg-slate-100 text-slate-500 border-slate-200';
     }
   };
 
   const getGatewayStatusBadge = (status: string) => {
     const s = status.toUpperCase();
     if (s === 'ONLINE' || s === 'ACTIVE') {
-      return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40';
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     }
     if (s === 'OFFLINE') {
-      return 'bg-amber-500/20 text-amber-400 border-amber-500/40';
+      return 'bg-amber-50 text-amber-800 border-amber-200';
     }
-    return 'bg-slate-800 text-slate-500 border-slate-700';
+    return 'bg-slate-100 text-slate-600 border-slate-200';
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Top Banner & Title Bar */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-md p-4 sm:p-5 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+              <span className="p-1.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
                 <Server className="w-4 h-4" />
               </span>
-              <h2 className="text-base sm:text-lg font-bold font-mono uppercase tracking-wider text-white">
-                Physical Device Registry & Topology
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+                Device Directory
               </h2>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-widest font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                Phase 2 Production
-              </span>
             </div>
-            <p className="text-xs text-slate-400">
-              Manage base-station ESP32 LoRa Gateways and remote edge Sensor Nodes without editing database seeds or code.
+            <p className="text-xs text-slate-500">
+              Manage base-station ESP32 LoRa Gateways and remote edge Sensor Nodes.
             </p>
           </div>
 
           {/* Quick Metrics Bar */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs">
-              <span className="text-slate-500">Gateways:</span>{' '}
-              <span className="text-amber-400 font-bold">{gateways.length}</span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="px-3 py-1 rounded bg-slate-50 border border-slate-200 text-xs">
+              <span className="text-slate-500 font-medium">Gateways:</span>{' '}
+              <span className="text-slate-900 font-semibold font-mono">{gateways.length}</span>
             </div>
-            <div className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs">
-              <span className="text-slate-500">Nodes:</span>{' '}
-              <span className="text-emerald-400 font-bold">{nodes.length}</span>
+            <div className="px-3 py-1 rounded bg-slate-50 border border-slate-200 text-xs">
+              <span className="text-slate-500 font-medium">Sensor Nodes:</span>{' '}
+              <span className="text-slate-900 font-semibold font-mono">{nodes.length}</span>
             </div>
-            <div className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs">
-              <span className="text-slate-500">Active/Online:</span>{' '}
-              <span className="text-cyan-400 font-bold">
+            <div className="px-3 py-1 rounded bg-slate-50 border border-slate-200 text-xs">
+              <span className="text-slate-500 font-medium">Active:</span>{' '}
+              <span className="text-emerald-700 font-semibold font-mono">
                 {nodes.filter((n) => n.status === 'ONLINE' || n.status === 'WARNING' || n.status === 'CRITICAL').length}
               </span>
             </div>
@@ -573,22 +558,23 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
 
         {/* Global Feedback Banner */}
         {statusMessage && (
-          <div className={`mt-4 p-3 rounded-lg border text-xs font-mono flex items-center justify-between transition-all ${
+          <div className={`mt-4 p-3 rounded border text-xs flex items-center justify-between transition-all ${
             statusMessage.type === 'success' 
-              ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-300' 
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
               : statusMessage.type === 'error'
-              ? 'bg-rose-950/40 border-rose-500/50 text-rose-300'
-              : 'bg-sky-950/40 border-sky-500/50 text-sky-300'
+              ? 'bg-red-50 border-red-200 text-red-800'
+              : 'bg-sky-50 border-sky-200 text-sky-800'
           }`}>
             <div className="flex items-center gap-2">
-              {statusMessage.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
-              {statusMessage.type === 'error' && <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />}
-              {statusMessage.type === 'info' && <Info className="w-4 h-4 text-sky-400 shrink-0" />}
-              <span>{statusMessage.text}</span>
+              {statusMessage.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+              {statusMessage.type === 'error' && <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />}
+              {statusMessage.type === 'info' && <Info className="w-4 h-4 text-sky-600 shrink-0" />}
+              <span className="font-medium">{statusMessage.text}</span>
             </div>
             <button 
               onClick={() => setStatusMessage(null)}
-              className="p-1 text-slate-400 hover:text-white"
+              className="p-1 text-slate-400 hover:text-slate-700"
+              aria-label="Dismiss message"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -597,59 +583,59 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
       </div>
 
       {/* Control Bar: View Switcher, Search, Action Buttons */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 rounded-md p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           {/* View Mode Buttons */}
-          <div className="bg-slate-950 p-1 rounded-lg border border-slate-800 flex items-center gap-1">
+          <div className="bg-slate-100 p-0.5 rounded border border-slate-200 flex items-center gap-0.5">
             <button
               id="view-tab-hierarchy"
               onClick={() => setViewMode('hierarchy')}
-              className={`px-3 py-1.5 rounded-md text-xs font-mono font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
                 viewMode === 'hierarchy'
-                  ? 'bg-amber-600 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" />
+              <Layers className="w-3.5 h-3.5 text-slate-500" />
               <span>Topology Hierarchy</span>
             </button>
 
             <button
               id="view-tab-gateways"
               onClick={() => setViewMode('gateways')}
-              className={`px-3 py-1.5 rounded-md text-xs font-mono font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
                 viewMode === 'gateways'
-                  ? 'bg-amber-600 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Radio className="w-3.5 h-3.5" />
+              <Radio className="w-3.5 h-3.5 text-slate-500" />
               <span>Gateways ({gateways.length})</span>
             </button>
 
             <button
               id="view-tab-nodes"
               onClick={() => setViewMode('nodes')}
-              className={`px-3 py-1.5 rounded-md text-xs font-mono font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
                 viewMode === 'nodes'
-                  ? 'bg-amber-600 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Cpu className="w-3.5 h-3.5" />
+              <Cpu className="w-3.5 h-3.5 text-slate-500" />
               <span>Sensor Nodes ({nodes.length})</span>
             </button>
           </div>
 
           {/* Search Filter */}
           <div className="relative flex-1 sm:w-64">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search devices, IDs, sectors..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 font-mono"
+              className="w-full pl-8 pr-3 py-1.5 rounded bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-400"
             />
           </div>
         </div>
@@ -661,24 +647,25 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
             onClick={fetchDevices}
             disabled={isLoading}
             title="Refresh device lists from database"
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition-colors border border-slate-700 disabled:opacity-50"
+            className="p-1.5 rounded bg-white hover:bg-slate-50 text-slate-600 text-xs transition-colors border border-slate-300 disabled:opacity-50"
+            aria-label="Refresh devices"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-amber-400' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-slate-900' : ''}`} />
           </button>
 
           <button
             id="btn-add-gateway"
             onClick={handleOpenAddGateway}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 hover:text-amber-300 text-xs font-semibold font-mono border border-amber-500/40 transition-colors flex items-center gap-1.5 shadow-sm"
+            className="px-3 py-1.5 rounded bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium border border-slate-300 transition-colors flex items-center gap-1.5 shadow-xs"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 text-slate-600" />
             <span>Add Gateway</span>
           </button>
 
           <button
             id="btn-add-sensor-node"
             onClick={() => handleOpenAddNode()}
-            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold font-mono shadow transition-colors flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium shadow-xs transition-colors flex items-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Sensor Node</span>
@@ -690,17 +677,20 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
       {viewMode === 'hierarchy' && (
         <div className="space-y-4">
           {isLoading && gateways.length === 0 ? (
-            <div className="p-12 text-center font-mono text-xs text-slate-400 bg-slate-900 border border-slate-800 rounded-xl">
-              <RefreshCw className="w-6 h-6 text-amber-500 animate-spin mx-auto mb-2" />
-              <span>Querying hardware registry topology...</span>
+            <div className="p-12 text-center text-xs text-slate-500 bg-white border border-slate-200 rounded-md">
+              <RefreshCw className="w-5 h-5 text-slate-600 animate-spin mx-auto mb-2" />
+              <span>Loading hardware topology...</span>
             </div>
           ) : filteredGateways.length === 0 ? (
-            <div className="p-10 text-center font-mono text-xs text-slate-400 bg-slate-900 border border-slate-800 rounded-xl">
-              <Server className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-              <div>No gateways found matching criteria.</div>
+            <div className="p-10 text-center text-xs text-slate-500 bg-white border border-slate-200 rounded-md">
+              <Server className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+              <div className="font-medium text-slate-700">No gateways found.</div>
+              <p className="mt-1 text-slate-500">
+                Connect a physical gateway via USB serial and register it to start receiving LoRa telemetry.
+              </p>
               <button
                 onClick={handleOpenAddGateway}
-                className="mt-3 px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-mono text-xs inline-flex items-center gap-1"
+                className="mt-3 px-3 py-1.5 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1"
               >
                 <Plus className="w-3 h-3" />
                 <span>Register First Gateway</span>
@@ -709,9 +699,6 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
           ) : (
             filteredGateways.map((gw) => {
               const assignedNodes = nodes.filter((n) => n.gatewayId === gw.gateway_id);
-              const isGwFiltered = searchQuery && !gw.gateway_id.toLowerCase().includes(searchQuery.toLowerCase()) && !gw.name.toLowerCase().includes(searchQuery.toLowerCase());
-              
-              // In search mode, filter nodes belonging to this gateway
               const displayNodes = searchQuery 
                 ? assignedNodes.filter((n) => 
                     n.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -724,35 +711,35 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                 <div 
                   key={gw.gateway_id} 
                   id={`gateway-card-${gw.gateway_id}`}
-                  className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm hover:border-slate-700 transition-colors"
+                  className="bg-white border border-slate-200 rounded-md overflow-hidden shadow-xs hover:border-slate-300 transition-colors"
                 >
                   {/* Gateway Header Row */}
-                  <div className="p-4 bg-slate-950/80 border-b border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div className="flex items-start md:items-center gap-3">
-                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
-                        <Radio className="w-5 h-5" />
+                      <div className="p-2 rounded bg-white text-slate-700 border border-slate-200 shrink-0">
+                        <Radio className="w-4 h-4" />
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-xs font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+                          <span className="font-mono text-xs font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
                             {gw.gateway_id}
                           </span>
-                          <h3 className="font-bold text-white text-sm font-mono">{gw.name}</h3>
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase font-bold border ${getGatewayStatusBadge(gw.status)}`}>
+                          <h3 className="font-semibold text-slate-900 text-sm">{gw.name}</h3>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase border ${getGatewayStatusBadge(gw.status)}`}>
                             {gw.status}
                           </span>
-                          <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px] border border-slate-700">
+                          <span className="px-2 py-0.5 rounded bg-white text-slate-600 text-[10px] border border-slate-200">
                             {assignedNodes.length} Node{assignedNodes.length === 1 ? '' : 's'} Assigned
                           </span>
                         </div>
-                        <div className="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
-                          {gw.location && <span>Location: {gw.location}</span>}
+                        <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          {gw.location && <span>Location: <strong className="text-slate-700 font-normal">{gw.location}</strong></span>}
                           {gw.latitude !== null && gw.longitude !== null && (
-                            <span className="text-slate-500">
+                            <span className="font-mono text-[11px] text-slate-500">
                               GPS: {gw.latitude.toFixed(4)}, {gw.longitude.toFixed(4)}
                             </span>
                           )}
-                          {gw.description && <span className="text-slate-500 italic">“{gw.description}”</span>}
+                          {gw.description && <span className="text-slate-400 italic">“{gw.description}”</span>}
                         </div>
                       </div>
                     </div>
@@ -762,17 +749,17 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                       <button
                         id={`btn-add-node-to-${gw.gateway_id}`}
                         onClick={() => handleOpenAddNode(gw.gateway_id)}
-                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono font-medium border border-slate-700 transition-colors flex items-center gap-1"
+                        className="px-2.5 py-1 rounded bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium border border-slate-300 transition-colors flex items-center gap-1"
                         title="Add a sensor node directly to this gateway"
                       >
-                        <Plus className="w-3 h-3 text-amber-400" />
+                        <Plus className="w-3 h-3 text-slate-500" />
                         <span>Add Node</span>
                       </button>
 
                       <button
                         id={`btn-edit-gw-${gw.gateway_id}`}
                         onClick={() => handleOpenEditGateway(gw)}
-                        className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors border border-slate-700"
+                        className="p-1.5 rounded bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors border border-slate-300"
                         title="Edit gateway configuration"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
@@ -781,7 +768,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                       <button
                         id={`btn-delete-gw-${gw.gateway_id}`}
                         onClick={() => setDeletingGatewayId(gw.gateway_id)}
-                        className="p-1.5 rounded bg-slate-800 hover:bg-rose-950/60 text-slate-400 hover:text-rose-400 transition-colors border border-slate-700"
+                        className="p-1.5 rounded bg-white hover:bg-red-50 text-slate-500 hover:text-red-700 transition-colors border border-slate-300"
                         title="Delete or deactivate gateway"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -790,18 +777,18 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                   </div>
 
                   {/* Assigned Sensor Nodes Sub-List */}
-                  <div className="p-4 bg-slate-900/50">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-slate-500 font-semibold mb-3 flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-slate-600" />
+                  <div className="p-4 bg-white">
+                    <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-3 flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-slate-400" />
                       <span>Assigned Edge Sensor Nodes ({displayNodes.length})</span>
                     </div>
 
                     {displayNodes.length === 0 ? (
-                      <div className="p-4 rounded-lg bg-slate-950/50 border border-slate-800/80 text-center font-mono text-xs text-slate-500 flex flex-col items-center gap-2">
+                      <div className="p-4 rounded border border-dashed border-slate-200 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
                         <span>No sensor nodes assigned to gateway {gw.gateway_id}.</span>
                         <button
                           onClick={() => handleOpenAddNode(gw.gateway_id)}
-                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-mono inline-flex items-center gap-1 border border-slate-700"
+                          className="px-2.5 py-1 rounded bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-medium inline-flex items-center gap-1 border border-slate-200"
                         >
                           <Plus className="w-3 h-3" />
                           <span>Register Node for {gw.gateway_id}</span>
@@ -813,42 +800,42 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                           <div
                             key={node.id}
                             id={`node-card-${node.id}`}
-                            className="p-3 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all flex flex-col justify-between gap-3 shadow-inner"
+                            className="p-3 rounded border border-slate-200 bg-slate-50/50 hover:border-slate-300 transition-colors flex flex-col justify-between gap-3"
                           >
                             <div>
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-1.5 truncate">
-                                  <span className="font-mono text-xs font-bold text-slate-200 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">
+                                  <span className="font-mono text-xs font-bold text-slate-800 bg-white px-1.5 py-0.5 rounded border border-slate-200">
                                     {node.id}
                                   </span>
-                                  <span className="text-xs font-semibold text-white truncate font-mono">
+                                  <span className="text-xs font-medium text-slate-900 truncate">
                                     {node.name}
                                   </span>
                                 </div>
-                                <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono uppercase font-bold border shrink-0 ${getNodeStatusBadge(node.status)}`}>
+                                <span className={`px-1.5 py-0.2 rounded text-[10px] uppercase font-semibold border shrink-0 ${getNodeStatusBadge(node.status)}`}>
                                   {node.status}
                                 </span>
                               </div>
 
-                              <div className="mt-2 text-[11px] font-mono text-slate-400 space-y-1">
+                              <div className="mt-2 text-xs text-slate-600 space-y-1">
                                 <div className="flex items-center justify-between">
                                   <span className="text-slate-500">Sector:</span>
-                                  <span className="text-slate-300 font-semibold">{node.sector}</span>
+                                  <span className="text-slate-800 font-medium">{node.sector}</span>
                                 </div>
                                 <div className="flex items-center justify-between">
                                   <span className="text-slate-500">Elevation:</span>
-                                  <span className="text-slate-300">{node.elevationMeters}m</span>
+                                  <span className="text-slate-700 font-mono">{node.elevationMeters}m</span>
                                 </div>
                                 <div className="flex items-center justify-between">
                                   <span className="text-slate-500">Battery:</span>
-                                  <span className="text-slate-300 font-semibold">
+                                  <span className="text-slate-800 font-mono">
                                     {node.batteryPercentage !== null ? `${node.batteryPercentage}%` : 'N/A'}
                                     {node.batteryVoltage !== null ? ` (${node.batteryVoltage.toFixed(2)}V)` : ''}
                                   </span>
                                 </div>
                                 <div className="flex items-center justify-between">
                                   <span className="text-slate-500">Last Telemetry:</span>
-                                  <span className="text-slate-400">
+                                  <span className="text-slate-600 font-mono text-[11px]">
                                     {node.lastTelemetryAt 
                                       ? new Date(node.lastTelemetryAt).toLocaleTimeString() 
                                       : 'Never seen'}
@@ -858,11 +845,11 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                             </div>
 
                             {/* Node Action Buttons */}
-                            <div className="pt-2 border-t border-slate-900 flex items-center justify-end gap-1.5">
+                            <div className="pt-2 border-t border-slate-200 flex items-center justify-end gap-1.5">
                               <button
                                 id={`btn-edit-node-${node.id}`}
                                 onClick={() => handleOpenEditNode(node)}
-                                className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-mono transition-colors border border-slate-800 flex items-center gap-1"
+                                className="px-2 py-1 rounded bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors border border-slate-300 flex items-center gap-1"
                               >
                                 <Edit2 className="w-3 h-3" />
                                 <span>Edit</span>
@@ -870,7 +857,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                               <button
                                 id={`btn-delete-node-${node.id}`}
                                 onClick={() => setDeletingNodeId(node.id)}
-                                className="px-2 py-1 rounded bg-slate-900 hover:bg-rose-950/60 text-slate-400 hover:text-rose-400 text-xs font-mono transition-colors border border-slate-800 flex items-center gap-1"
+                                className="px-2 py-1 rounded bg-white hover:bg-red-50 text-slate-600 hover:text-red-700 text-xs font-medium transition-colors border border-slate-300 flex items-center gap-1"
                               >
                                 <Trash2 className="w-3 h-3" />
                                 <span>Remove</span>
@@ -890,14 +877,14 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
 
       {/* VIEW 2: TABULAR GATEWAYS */}
       {viewMode === 'gateways' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
-          <div className="p-3 sm:p-4 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
-            <h3 className="font-mono text-xs uppercase font-bold text-slate-300">
+        <div className="bg-white border border-slate-200 rounded-md overflow-hidden shadow-xs">
+          <div className="p-3 sm:p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <h3 className="text-xs uppercase font-semibold text-slate-700">
               Registered LoRa Gateways ({filteredGateways.length})
             </h3>
             <button
               onClick={handleOpenAddGateway}
-              className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs font-mono font-semibold flex items-center gap-1"
+              className="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium flex items-center gap-1"
             >
               <Plus className="w-3 h-3" />
               <span>New Gateway</span>
@@ -905,62 +892,70 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left font-mono text-xs">
-              <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] border-b border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
                 <tr>
-                  <th className="py-2.5 px-4">Gateway ID</th>
-                  <th className="py-2.5 px-4">Name</th>
-                  <th className="py-2.5 px-4">Location</th>
-                  <th className="py-2.5 px-4">Coordinates</th>
-                  <th className="py-2.5 px-4">Assigned Nodes</th>
-                  <th className="py-2.5 px-4">Status</th>
-                  <th className="py-2.5 px-4 text-right">Actions</th>
+                  <th className="py-2.5 px-4 font-semibold">Gateway ID</th>
+                  <th className="py-2.5 px-4 font-semibold">Name</th>
+                  <th className="py-2.5 px-4 font-semibold">Location</th>
+                  <th className="py-2.5 px-4 font-semibold">Coordinates</th>
+                  <th className="py-2.5 px-4 font-semibold">Assigned Nodes</th>
+                  <th className="py-2.5 px-4 font-semibold">Status</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 text-slate-300">
-                {filteredGateways.map((gw) => {
-                  const nodeCount = nodes.filter((n) => n.gatewayId === gw.gateway_id).length;
-                  return (
-                    <tr key={gw.gateway_id} className="hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3 px-4 font-bold text-amber-400">{gw.gateway_id}</td>
-                      <td className="py-3 px-4 text-white font-semibold">{gw.name}</td>
-                      <td className="py-3 px-4 text-slate-400">{gw.location || '—'}</td>
-                      <td className="py-3 px-4 text-slate-400">
-                        {gw.latitude !== null && gw.longitude !== null 
-                          ? `${gw.latitude.toFixed(4)}, ${gw.longitude.toFixed(4)}` 
-                          : '—'}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px] border border-slate-700">
-                          {nodeCount} Node{nodeCount === 1 ? '' : 's'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold border ${getGatewayStatusBadge(gw.status)}`}>
-                          {gw.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => handleOpenEditGateway(gw)}
-                            className="p-1 rounded hover:bg-slate-700 text-slate-300 hover:text-white"
-                            title="Edit"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => setDeletingGatewayId(gw.gateway_id)}
-                            className="p-1 rounded hover:bg-rose-950/60 text-slate-400 hover:text-rose-400"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {filteredGateways.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-500">
+                      No gateways found.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredGateways.map((gw) => {
+                    const nodeCount = nodes.filter((n) => n.gatewayId === gw.gateway_id).length;
+                    return (
+                      <tr key={gw.gateway_id} className="hover:bg-slate-50 transition-colors">
+                        <td className="py-3 px-4 font-bold font-mono text-slate-900">{gw.gateway_id}</td>
+                        <td className="py-3 px-4 text-slate-900 font-medium">{gw.name}</td>
+                        <td className="py-3 px-4 text-slate-600">{gw.location || '—'}</td>
+                        <td className="py-3 px-4 text-slate-600 font-mono">
+                          {gw.latitude !== null && gw.longitude !== null 
+                            ? `${gw.latitude.toFixed(4)}, ${gw.longitude.toFixed(4)}` 
+                            : '—'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] border border-slate-200">
+                            {nodeCount} Node{nodeCount === 1 ? '' : 's'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-semibold border ${getGatewayStatusBadge(gw.status)}`}>
+                            {gw.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => handleOpenEditGateway(gw)}
+                              className="p-1 rounded hover:bg-slate-100 text-slate-600 hover:text-slate-900"
+                              title="Edit"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => setDeletingGatewayId(gw.gateway_id)}
+                              className="p-1 rounded hover:bg-red-50 text-slate-500 hover:text-red-700"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -969,14 +964,14 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
 
       {/* VIEW 3: TABULAR SENSOR NODES */}
       {viewMode === 'nodes' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
-          <div className="p-3 sm:p-4 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
-            <h3 className="font-mono text-xs uppercase font-bold text-slate-300">
+        <div className="bg-white border border-slate-200 rounded-md overflow-hidden shadow-xs">
+          <div className="p-3 sm:p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <h3 className="text-xs uppercase font-semibold text-slate-700">
               Registered Sensor Nodes ({filteredNodes.length})
             </h3>
             <button
               onClick={() => handleOpenAddNode()}
-              className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs font-mono font-semibold flex items-center gap-1"
+              className="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium flex items-center gap-1"
             >
               <Plus className="w-3 h-3" />
               <span>New Sensor Node</span>
@@ -984,65 +979,73 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left font-mono text-xs">
-              <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] border-b border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
                 <tr>
-                  <th className="py-2.5 px-4">Node ID</th>
-                  <th className="py-2.5 px-4">Name</th>
-                  <th className="py-2.5 px-4">Assigned Gateway</th>
-                  <th className="py-2.5 px-4">Sector</th>
-                  <th className="py-2.5 px-4">Coordinates</th>
-                  <th className="py-2.5 px-4">Elevation</th>
-                  <th className="py-2.5 px-4">Battery</th>
-                  <th className="py-2.5 px-4">Last Seen</th>
-                  <th className="py-2.5 px-4">Status</th>
-                  <th className="py-2.5 px-4 text-right">Actions</th>
+                  <th className="py-2.5 px-4 font-semibold">Node ID</th>
+                  <th className="py-2.5 px-4 font-semibold">Name</th>
+                  <th className="py-2.5 px-4 font-semibold">Gateway</th>
+                  <th className="py-2.5 px-4 font-semibold">Sector</th>
+                  <th className="py-2.5 px-4 font-semibold">Coordinates</th>
+                  <th className="py-2.5 px-4 font-semibold">Elevation</th>
+                  <th className="py-2.5 px-4 font-semibold">Battery</th>
+                  <th className="py-2.5 px-4 font-semibold">Last Seen</th>
+                  <th className="py-2.5 px-4 font-semibold">Status</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 text-slate-300">
-                {filteredNodes.map((n) => (
-                  <tr key={n.id} className="hover:bg-slate-800/40 transition-colors">
-                    <td className="py-3 px-4 font-bold text-slate-200">{n.id}</td>
-                    <td className="py-3 px-4 text-white font-semibold">{n.name}</td>
-                    <td className="py-3 px-4 font-bold text-amber-400">{n.gatewayId || '—'}</td>
-                    <td className="py-3 px-4 text-slate-300">{n.sector}</td>
-                    <td className="py-3 px-4 text-slate-400">{n.latitude.toFixed(4)}, {n.longitude.toFixed(4)}</td>
-                    <td className="py-3 px-4 text-slate-400">{n.elevationMeters}m</td>
-                    <td className="py-3 px-4">
-                      {n.batteryPercentage !== null ? (
-                        <span className="text-emerald-400 font-semibold">{n.batteryPercentage}%</span>
-                      ) : (
-                        <span className="text-slate-500">N/A</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-slate-400">
-                      {n.lastTelemetryAt ? new Date(n.lastTelemetryAt).toLocaleTimeString() : 'Never seen'}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold border ${getNodeStatusBadge(n.status)}`}>
-                        {n.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => handleOpenEditNode(n)}
-                          className="p-1 rounded hover:bg-slate-700 text-slate-300 hover:text-white"
-                          title="Edit"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => setDeletingNodeId(n.id)}
-                          className="p-1 rounded hover:bg-rose-950/60 text-slate-400 hover:text-rose-400"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {filteredNodes.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="py-8 text-center text-slate-500">
+                      No sensor nodes found.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredNodes.map((n) => (
+                    <tr key={n.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="py-3 px-4 font-bold font-mono text-slate-900">{n.id}</td>
+                      <td className="py-3 px-4 text-slate-900 font-medium">{n.name}</td>
+                      <td className="py-3 px-4 font-mono text-slate-700">{n.gatewayId || '—'}</td>
+                      <td className="py-3 px-4 text-slate-700">{n.sector}</td>
+                      <td className="py-3 px-4 text-slate-600 font-mono">{n.latitude.toFixed(4)}, {n.longitude.toFixed(4)}</td>
+                      <td className="py-3 px-4 text-slate-600 font-mono">{n.elevationMeters}m</td>
+                      <td className="py-3 px-4">
+                        {n.batteryPercentage !== null ? (
+                          <span className="text-emerald-700 font-mono font-medium">{n.batteryPercentage}%</span>
+                        ) : (
+                          <span className="text-slate-400">N/A</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 font-mono text-[11px]">
+                        {n.lastTelemetryAt ? new Date(n.lastTelemetryAt).toLocaleTimeString() : 'Never seen'}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-semibold border ${getNodeStatusBadge(n.status)}`}>
+                          {n.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleOpenEditNode(n)}
+                            className="p-1 rounded hover:bg-slate-100 text-slate-600 hover:text-slate-900"
+                            title="Edit"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => setDeletingNodeId(n.id)}
+                            className="p-1 rounded hover:bg-red-50 text-slate-500 hover:text-red-700"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -1053,12 +1056,12 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
       {/* MODAL: ADD / EDIT GATEWAY                                */}
       {/* ========================================================= */}
       {(showAddGatewayModal || editingGateway) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-lg w-full p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white border border-slate-200 rounded-lg max-w-lg w-full p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <Radio className="w-4 h-4 text-amber-400" />
-                <h3 className="font-bold text-sm font-mono text-white">
+                <Radio className="w-4 h-4 text-slate-700" />
+                <h3 className="font-semibold text-sm text-slate-900">
                   {editingGateway ? `Edit Gateway [${editingGateway.gateway_id}]` : 'Register Physical Gateway'}
                 </h3>
               </div>
@@ -1068,23 +1071,24 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                   setEditingGateway(null);
                   resetGatewayForm();
                 }}
-                className="text-slate-400 hover:text-white p-1"
+                className="text-slate-400 hover:text-slate-700 p-1"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {gwFormError && (
-              <div className="p-2.5 rounded bg-rose-950/50 border border-rose-500/60 text-rose-300 text-xs font-mono flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
+              <div className="p-2.5 rounded bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
                 <span>{gwFormError}</span>
               </div>
             )}
 
-            <form onSubmit={handleSubmitGateway} className="space-y-3 font-mono text-xs">
+            <form onSubmit={handleSubmitGateway} className="space-y-3 text-xs text-slate-700">
               <div>
-                <label className="block text-slate-400 mb-1 font-semibold">
-                  Gateway ID <span className="text-amber-500">*</span>
+                <label className="block text-slate-700 mb-1 font-medium">
+                  Gateway ID <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -1092,49 +1096,49 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                   disabled={!!editingGateway}
                   value={gwFormId}
                   onChange={(e) => setGwFormId(e.target.value.toUpperCase())}
-                  placeholder="e.g. GW-DEMO-02"
-                  className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500 disabled:opacity-50 disabled:bg-slate-900 uppercase"
+                  placeholder="e.g. GW-DESK-01"
+                  className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 font-mono focus:outline-none focus:border-slate-400 disabled:opacity-50 disabled:bg-slate-100 uppercase"
                   required
                 />
-                <p className="text-[10px] text-slate-500 mt-1">
+                <p className="text-[11px] text-slate-500 mt-1 font-sans">
                   Unique hardware identifier (e.g. GW-DESK-01, GW-DEMO-02). Alphanumeric, hyphens, underscores.
                 </p>
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1 font-semibold">
-                  Gateway Name <span className="text-amber-500">*</span>
+                <label className="block text-slate-700 mb-1 font-medium">
+                  Gateway Name <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   id="input-gateway-name"
                   value={gwFormName}
                   onChange={(e) => setGwFormName(e.target.value)}
-                  placeholder="e.g. Field Gateway Bravo"
-                  className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                  placeholder="e.g. Command Post Gateway"
+                  className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-slate-400"
                   required
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-400 mb-1">Physical Location</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Physical Location</label>
                   <input
                     type="text"
                     id="input-gateway-location"
                     value={gwFormLoc}
                     onChange={(e) => setGwFormLoc(e.target.value)}
-                    placeholder="e.g. Ranger Station 4"
-                    className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                    placeholder="e.g. Monitoring Desk Alpha"
+                    className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-slate-400"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1">Status</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Status</label>
                   <select
                     id="input-gateway-status"
                     value={gwFormStatus}
                     onChange={(e) => setGwFormStatus(e.target.value as any)}
-                    className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                    className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-slate-400"
                   >
                     <option value="ONLINE">ONLINE</option>
                     <option value="OFFLINE">OFFLINE</option>
@@ -1146,7 +1150,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-400 mb-1">Latitude</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Latitude</label>
                   <input
                     type="number"
                     step="any"
@@ -1154,11 +1158,11 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                     value={gwFormLat}
                     onChange={(e) => setGwFormLat(e.target.value)}
                     placeholder="37.7500"
-                    className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                    className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 font-mono focus:outline-none focus:border-slate-400"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1">Longitude</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Longitude</label>
                   <input
                     type="number"
                     step="any"
@@ -1166,24 +1170,24 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                     value={gwFormLng}
                     onChange={(e) => setGwFormLng(e.target.value)}
                     placeholder="-119.5300"
-                    className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                    className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 font-mono focus:outline-none focus:border-slate-400"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1">Description / Notes</label>
+                <label className="block text-slate-700 mb-1 font-medium">Description / Notes</label>
                 <textarea
                   id="input-gateway-description"
                   rows={2}
                   value={gwFormDesc}
                   onChange={(e) => setGwFormDesc(e.target.value)}
-                  placeholder="Optional technical notes (baud rate, physical hardware version, antenna)..."
-                  className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                  placeholder="Optional technical notes (baud rate, antenna, physical port)..."
+                  className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-slate-400"
                 />
               </div>
 
-              <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1191,7 +1195,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                     setEditingGateway(null);
                     resetGatewayForm();
                   }}
-                  className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs"
+                  className="px-3 py-1.5 rounded bg-white hover:bg-slate-50 text-slate-700 text-xs border border-slate-300"
                 >
                   Cancel
                 </button>
@@ -1199,7 +1203,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                   type="submit"
                   id="btn-submit-gateway"
                   disabled={gwSubmitting}
-                  className="px-4 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs shadow disabled:opacity-50 flex items-center gap-1"
+                  className="px-4 py-1.5 rounded bg-slate-900 hover:bg-slate-800 text-white font-medium text-xs shadow-xs disabled:opacity-50 flex items-center gap-1"
                 >
                   {gwSubmitting && <RefreshCw className="w-3 h-3 animate-spin" />}
                   <span>{editingGateway ? 'Save Gateway Changes' : 'Register Gateway'}</span>
@@ -1214,12 +1218,12 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
       {/* MODAL: ADD / EDIT SENSOR NODE                             */}
       {/* ========================================================= */}
       {(showAddNodeModal || editingNode) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-lg w-full p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white border border-slate-200 rounded-lg max-w-lg w-full p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-emerald-400" />
-                <h3 className="font-bold text-sm font-mono text-white">
+                <Cpu className="w-4 h-4 text-slate-700" />
+                <h3 className="font-semibold text-sm text-slate-900">
                   {editingNode ? `Edit Sensor Node [${editingNode.id}]` : 'Register Physical Sensor Node'}
                 </h3>
               </div>
@@ -1229,23 +1233,24 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                   setEditingNode(null);
                   resetNodeForm();
                 }}
-                className="text-slate-400 hover:text-white p-1"
+                className="text-slate-400 hover:text-slate-700 p-1"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {nodeFormError && (
-              <div className="p-2.5 rounded bg-rose-950/50 border border-rose-500/60 text-rose-300 text-xs font-mono flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
+              <div className="p-2.5 rounded bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
                 <span>{nodeFormError}</span>
               </div>
             )}
 
-            <form onSubmit={handleSubmitNode} className="space-y-3 font-mono text-xs">
+            <form onSubmit={handleSubmitNode} className="space-y-3 text-xs text-slate-700">
               <div>
-                <label className="block text-slate-400 mb-1 font-semibold">
-                  Sensor Node ID <span className="text-amber-500">*</span>
+                <label className="block text-slate-700 mb-1 font-medium">
+                  Sensor Node ID <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -1253,40 +1258,40 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                   disabled={!!editingNode}
                   value={nodeFormId}
                   onChange={(e) => setNodeFormId(e.target.value.toUpperCase())}
-                  placeholder="e.g. NODE-DEMO-03"
-                  className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500 disabled:opacity-50 disabled:bg-slate-900 uppercase"
+                  placeholder="e.g. NODE-DEMO-01"
+                  className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 font-mono focus:outline-none focus:border-slate-400 disabled:opacity-50 disabled:bg-slate-100 uppercase"
                   required
                 />
-                <p className="text-[10px] text-slate-500 mt-1">
-                  Unique node identifier (e.g. NODE-DEMO-01, NODE-DEMO-02, NODE-DEMO-03).
+                <p className="text-[11px] text-slate-500 mt-1 font-sans">
+                  Unique node identifier (e.g. NODE-DEMO-01, NODE-DEMO-02).
                 </p>
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1 font-semibold">
-                  Sensor Node Name <span className="text-amber-500">*</span>
+                <label className="block text-slate-700 mb-1 font-medium">
+                  Sensor Node Name <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   id="input-node-name"
                   value={nodeFormName}
                   onChange={(e) => setNodeFormName(e.target.value)}
-                  placeholder="e.g. Pine Ridge Lookout"
-                  className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                  placeholder="e.g. Ridge Sensor Node 1"
+                  className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-slate-400"
                   required
                 />
               </div>
 
               {/* Dynamic Gateway Assignment Dropdown */}
               <div>
-                <label className="block text-slate-400 mb-1 font-semibold">
-                  Assigned Gateway <span className="text-amber-500">*</span>
+                <label className="block text-slate-700 mb-1 font-medium">
+                  Assigned Gateway <span className="text-red-500">*</span>
                 </label>
                 <select
                   id="input-node-gateway"
                   value={nodeFormGwId}
                   onChange={(e) => setNodeFormGwId(e.target.value)}
-                  className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                  className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-slate-400"
                   required
                 >
                   {gateways.length === 0 ? (
@@ -1299,35 +1304,32 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                     ))
                   )}
                 </select>
-                <p className="text-[10px] text-slate-500 mt-1">
-                  The physical gateway base-station receiving LoRa RF transmissions from this node.
-                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-400 mb-1 font-semibold">
-                    Sector Classification <span className="text-amber-500">*</span>
+                  <label className="block text-slate-700 mb-1 font-medium">
+                    Sector / Sub-Region <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     id="input-node-sector"
                     value={nodeFormSector}
                     onChange={(e) => setNodeFormSector(e.target.value)}
-                    placeholder="e.g. Sector Echo"
-                    className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                    placeholder="e.g. Sector 4-A"
+                    className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-slate-400"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1">Status</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Initial Status</label>
                   <select
                     id="input-node-status"
                     value={nodeFormStatus}
                     onChange={(e) => setNodeFormStatus(e.target.value as NodeStatus)}
-                    className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                    className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-slate-400"
                   >
-                    <option value="REGISTERED">REGISTERED (Pending 1st packet)</option>
+                    <option value="REGISTERED">REGISTERED</option>
                     <option value="ONLINE">ONLINE</option>
                     <option value="WARNING">WARNING</option>
                     <option value="CRITICAL">CRITICAL</option>
@@ -1339,7 +1341,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-slate-400 mb-1">Latitude</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Latitude</label>
                   <input
                     type="number"
                     step="any"
@@ -1347,11 +1349,11 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                     value={nodeFormLat}
                     onChange={(e) => setNodeFormLat(e.target.value)}
                     placeholder="37.7500"
-                    className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                    className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 font-mono focus:outline-none focus:border-slate-400"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1">Longitude</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Longitude</label>
                   <input
                     type="number"
                     step="any"
@@ -1359,30 +1361,30 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                     value={nodeFormLng}
                     onChange={(e) => setNodeFormLng(e.target.value)}
                     placeholder="-119.5300"
-                    className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                    className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 font-mono focus:outline-none focus:border-slate-400"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1">Elevation (m)</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Elevation (m)</label>
                   <input
                     type="number"
                     id="input-node-elevation"
                     value={nodeFormElevation}
                     onChange={(e) => setNodeFormElevation(e.target.value)}
                     placeholder="1800"
-                    className="w-full p-2 rounded bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                    className="w-full p-2 rounded bg-white border border-slate-300 text-slate-900 font-mono focus:outline-none focus:border-slate-400"
                   />
                 </div>
               </div>
 
-              <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-[10px] text-slate-400 flex items-start gap-2">
-                <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+              <div className="p-2.5 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-start gap-2">
+                <Info className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
                 <span>
-                  Truthful Telemetry: Battery and last transmission timestamp will remain &apos;N/A&apos; / &apos;Never seen&apos; until physical telemetry arrives from this hardware ID.
+                  Telemetry status, battery voltage, and transmission timestamp will remain pending until first live telemetry arrives from this hardware ID.
                 </span>
               </div>
 
-              <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1390,7 +1392,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                     setEditingNode(null);
                     resetNodeForm();
                   }}
-                  className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs"
+                  className="px-3 py-1.5 rounded bg-white hover:bg-slate-50 text-slate-700 text-xs border border-slate-300"
                 >
                   Cancel
                 </button>
@@ -1398,7 +1400,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                   type="submit"
                   id="btn-submit-sensor-node"
                   disabled={nodeSubmitting}
-                  className="px-4 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs shadow disabled:opacity-50 flex items-center gap-1"
+                  className="px-4 py-1.5 rounded bg-slate-900 hover:bg-slate-800 text-white font-medium text-xs shadow-xs disabled:opacity-50 flex items-center gap-1"
                 >
                   {nodeSubmitting && <RefreshCw className="w-3 h-3 animate-spin" />}
                   <span>{editingNode ? 'Save Node Changes' : 'Register Sensor Node'}</span>
@@ -1413,29 +1415,29 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
       {/* MODAL: DELETE CONFIRMATION - GATEWAY                      */}
       {/* ========================================================= */}
       {deletingGatewayId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 shadow-2xl space-y-4">
-            <div className="flex items-center gap-2 text-rose-400">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white border border-slate-200 rounded-lg max-w-md w-full p-5 shadow-xl space-y-4">
+            <div className="flex items-center gap-2 text-red-600">
               <AlertTriangle className="w-5 h-5" />
-              <h3 className="font-bold text-sm font-mono text-white">Delete Gateway Confirmation</h3>
+              <h3 className="font-semibold text-sm text-slate-900">Delete Gateway Confirmation</h3>
             </div>
-            <p className="text-xs text-slate-300 font-mono">
-              Are you sure you want to delete gateway <strong className="text-amber-400">{deletingGatewayId}</strong>?
+            <p className="text-xs text-slate-700">
+              Are you sure you want to delete gateway <strong className="font-mono text-slate-900">{deletingGatewayId}</strong>?
             </p>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-500">
               Note: Gateways with assigned sensor nodes cannot be deleted. If telemetry records reference this gateway, its status will be safely set to INACTIVE.
             </p>
-            <div className="pt-2 flex items-center justify-end gap-2 font-mono text-xs">
+            <div className="pt-2 flex items-center justify-end gap-2 text-xs">
               <button
                 onClick={() => setDeletingGatewayId(null)}
-                className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+                className="px-3 py-1.5 rounded bg-white hover:bg-slate-50 text-slate-700 border border-slate-300"
               >
                 Cancel
               </button>
               <button
                 id="btn-confirm-delete-gateway"
                 onClick={() => handleDeleteGateway(deletingGatewayId)}
-                className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold"
+                className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white font-medium shadow-xs"
               >
                 Confirm Delete
               </button>
@@ -1448,29 +1450,29 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
       {/* MODAL: DELETE CONFIRMATION - SENSOR NODE                 */}
       {/* ========================================================= */}
       {deletingNodeId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 shadow-2xl space-y-4">
-            <div className="flex items-center gap-2 text-rose-400">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white border border-slate-200 rounded-lg max-w-md w-full p-5 shadow-xl space-y-4">
+            <div className="flex items-center gap-2 text-red-600">
               <AlertTriangle className="w-5 h-5" />
-              <h3 className="font-bold text-sm font-mono text-white">Delete Sensor Node Confirmation</h3>
+              <h3 className="font-semibold text-sm text-slate-900">Delete Sensor Node Confirmation</h3>
             </div>
-            <p className="text-xs text-slate-300 font-mono">
-              Are you sure you want to delete sensor node <strong className="text-slate-100">{deletingNodeId}</strong>?
+            <p className="text-xs text-slate-700">
+              Are you sure you want to delete sensor node <strong className="font-mono text-slate-900">{deletingNodeId}</strong>?
             </p>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-500">
               If this node has historical telemetry readings or incidents, its status will be safely marked as INACTIVE to preserve the historical audit trail.
             </p>
-            <div className="pt-2 flex items-center justify-end gap-2 font-mono text-xs">
+            <div className="pt-2 flex items-center justify-end gap-2 text-xs">
               <button
                 onClick={() => setDeletingNodeId(null)}
-                className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+                className="px-3 py-1.5 rounded bg-white hover:bg-slate-50 text-slate-700 border border-slate-300"
               >
                 Cancel
               </button>
               <button
                 id="btn-confirm-delete-node"
                 onClick={() => handleDeleteNode(deletingNodeId)}
-                className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold"
+                className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white font-medium shadow-xs"
               >
                 Confirm Delete
               </button>
