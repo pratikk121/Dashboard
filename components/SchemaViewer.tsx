@@ -279,7 +279,44 @@ INSERT INTO sensor_nodes (node_id, name, gateway_id, latitude, longitude, elevat
 VALUES 
   ('NODE-DEMO-01', 'Ridge Sensor Node 1', 'GW-DEMO-01', 37.7510, -119.5320, 1850, 'Sector 4-A (North Ridge)', 'ONLINE', 4.10, 92),
   ('NODE-DEMO-02', 'Pine Creek Node 2', 'GW-DEMO-01', 37.7460, -119.5280, 1720, 'Sector 4-B (Pine Gulch)', 'ONLINE', 3.95, 84)
-ON CONFLICT (node_id) DO UPDATE SET gateway_id = EXCLUDED.gateway_id;`;
+ON CONFLICT (node_id) DO UPDATE SET gateway_id = EXCLUDED.gateway_id;
+
+-- 8. SUPABASE REALTIME PUBLICATION CONFIGURATION
+-- Ensure replication is enabled on supabase_realtime for live dashboard Postgres Changes
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables 
+        WHERE pubname = 'supabase_realtime' AND tablename = 'telemetry'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE telemetry;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables 
+        WHERE pubname = 'supabase_realtime' AND tablename = 'incidents'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE incidents;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables 
+        WHERE pubname = 'supabase_realtime' AND tablename = 'gateways'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE gateways;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables 
+        WHERE pubname = 'supabase_realtime' AND tablename = 'sensor_nodes'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE sensor_nodes;
+    END IF;
+EXCEPTION
+    WHEN OTHERS THEN
+        -- Fallback if publication is not configured in environment
+        NULL;
+END $$;`;
 
 export function SchemaViewer() {
   const [copied, setCopied] = useState(false);

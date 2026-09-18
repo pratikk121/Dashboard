@@ -251,12 +251,19 @@ export interface IngestionPayload {
 export interface SystemStats {
   totalNodes: number;
   onlineNodes: number;
+  activeNodes?: number;
   criticalAlerts: number;
   activeIncidents: number;
+  warningAlerts?: number;
   averageBatteryPct: number | null;
   packetsIngestedLastHour: number;
+  totalPacketsReceived?: number;
   fireDangerLevel: 'LOW' | 'MODERATE' | 'HIGH' | 'EXTREME';
   lastPacketReceivedAt: string;
+  lastPacketAt?: string | null;
+  activeGateways?: number;
+  totalGateways?: number;
+  meshHealthPercentage?: number;
 }
 
 // ==========================================
