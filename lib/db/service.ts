@@ -1,4 +1,4 @@
-import { getSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { 
   EdgeNode, 
   TelemetryReading, 
@@ -10,8 +10,7 @@ import {
   IncidentRow,
   NodeStatus,
   AlertStatus,
-  AlertSeverity,
-  AlertType
+  AlertSeverity
 } from '@/lib/types';
 import { getStore, processIngestion as processInMemoryIngestion } from '@/lib/store';
 
@@ -97,7 +96,7 @@ export function parseLoRaPayload(payload: IngestionPayload): {
     }
   }
 
-  // Double check flame optical condition: flameRaw < 100 triggers flameDetected
+  // Optical flame condition: flameRaw < 100 triggers flameDetected
   if (flameRaw < 100) {
     flameDetected = true;
   }
@@ -146,35 +145,42 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
   }
 
   try {
-    // 1. Ensure Gateway exists to prevent foreign key violation
+    // 1. Ensure Gateway exists to satisfy foreign-key constraints
     await supabase.from('gateways').upsert(
       {
         gateway_id: parsed.gatewayId,
         name: parsed.gatewayId === 'GW-DESK-01' ? 'Command Desk USB Gateway' : `Gateway ${parsed.gatewayId}`,
         status: 'ONLINE',
         last_heartbeat: now,
+        updated_at: now,
       },
       { onConflict: 'gateway_id' }
     );
 
-    // 2. Ensure Sensor Node exists to prevent foreign key violation
+    // 2. Determine node status based on telemetry thresholds
+    const isCritical = parsed.flameDetected || parsed.flameRaw < 100 || parsed.smokeAdc > 2000;
+    const isWarning = !isCritical && parsed.smokeAdc > 1600;
+    const computedStatus: NodeStatus = isCritical ? 'CRITICAL' : isWarning ? 'WARNING' : 'ONLINE';
+
+    // Ensure Sensor Node exists to satisfy foreign-key constraints
     await supabase.from('sensor_nodes').upsert(
       {
         node_id: parsed.nodeId,
-        name: `Sensor Node ${parsed.nodeId}`,
+        name: parsed.nodeId === 1 ? 'Ridge Sensor Node 1' : parsed.nodeId === 2 ? 'Pine Creek Node 2' : `Sensor Node ${parsed.nodeId}`,
         gateway_id: parsed.gatewayId,
-        latitude: parsed.nodeId === 1 ? 37.7510 : 37.7460,
-        longitude: parsed.nodeId === 1 ? -119.5320 : -119.5280,
-        elevation: parsed.nodeId === 1 ? 1850 : 1720,
-        sector: parsed.nodeId === 1 ? 'Sector 4-A (North Ridge)' : 'Sector 4-B (Pine Gulch)',
-        status: parsed.flameDetected || parsed.smokeAdc > 2000 ? 'CRITICAL' : parsed.smokeAdc > 1600 ? 'WARNING' : 'ONLINE',
+        latitude: parsed.nodeId === 1 ? 37.7510 : parsed.nodeId === 2 ? 37.7460 : 37.7500,
+        longitude: parsed.nodeId === 1 ? -119.5320 : parsed.nodeId === 2 ? -119.5280 : -119.5300,
+        elevation: parsed.nodeId === 1 ? 1850 : parsed.nodeId === 2 ? 1720 : 1800,
+        sector: parsed.nodeId === 1 ? 'Sector 4-A (North Ridge)' : parsed.nodeId === 2 ? 'Sector 4-B (Pine Gulch)' : `Sector ${parsed.nodeId}`,
+        status: computedStatus,
         battery_voltage: parsed.batteryVoltage,
         last_telemetry_at: now,
+        updated_at: now,
       },
       { onConflict: 'node_id' }
     );
 
-    // 3. Insert into telemetry table
+    // 3. Insert into persistent telemetry table
     const { data: insertedTelemetry, error: telError } = await supabase
       .from('telemetry')
       .insert({
@@ -192,6 +198,7 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
         server_receive_timestamp: now,
         packet_sequence: parsed.packetSequence || null,
         raw_payload: parsed.rawPayload,
+        created_at: now,
       })
       .select()
       .single();
@@ -201,123 +208,130 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
       throw telError;
     }
 
-    // 4. Incident Evaluation (Executed natively in PostgreSQL or as server-side backup)
+    // 4. Incident Evaluation with Debounce (Application-Level & Database Harmonized)
     const triggeredAlerts: IncidentAlert[] = [];
 
-    if (parsed.flameDetected || parsed.flameRaw < 100) {
-      const incidentId = `INC-FLAME-${Date.now()}-${parsed.nodeId}`;
-      const { data: incidentData } = await supabase
+    if (isCritical) {
+      // Check if an ACTIVE incident already exists for this node
+      const { data: existingActive } = await supabase
         .from('incidents')
-        .insert({
-          id: incidentId,
-          node_id: parsed.nodeId,
-          gateway_id: parsed.gatewayId,
-          detection_timestamp: now,
-          status: 'ACTIVE',
+        .select('*')
+        .eq('node_id', parsed.nodeId)
+        .eq('status', 'ACTIVE')
+        .order('detection_timestamp', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const relevantTelemetry = {
+        temperature: parsed.temperature,
+        humidity: parsed.humidity,
+        smoke_adc: parsed.smokeAdc,
+        flame_detected: parsed.flameDetected,
+        flame_raw: parsed.flameRaw,
+        rssi: parsed.rssi,
+      };
+
+      if (existingActive) {
+        // Update existing active incident with refreshed telemetry
+        await supabase
+          .from('incidents')
+          .update({
+            relevant_telemetry: relevantTelemetry,
+            updated_at: now,
+          })
+          .eq('id', existingActive.id);
+
+        triggeredAlerts.push({
+          id: existingActive.id,
+          nodeId: parsed.nodeId,
+          nodeName: parsed.nodeId === 1 ? 'Ridge Sensor Node 1' : `Sensor Node ${parsed.nodeId}`,
+          sector: parsed.nodeId === 1 ? 'Sector 4-A (North Ridge)' : 'Sector 4-B (Pine Gulch)',
+          type: (parsed.flameDetected || parsed.flameRaw < 100) ? 'FLAME_DETECTED' : 'SMOKE_SPIKE',
           severity: 'CRITICAL',
-          title: 'OPTICAL FLAME CONFIRMED',
-          message: `IR Photodiode detected active open flame at Node ${parsed.nodeId} (ADC: ${parsed.flameRaw})`,
-          relevant_telemetry: {
+          title: existingActive.title,
+          message: existingActive.message,
+          triggeredAt: existingActive.detection_timestamp,
+          status: 'ACTIVE',
+          sensorSnapshot: {
             temperature: parsed.temperature,
             humidity: parsed.humidity,
-            smoke_adc: parsed.smokeAdc,
-            flame_detected: true,
-            flame_raw: parsed.flameRaw,
-            rssi: parsed.rssi,
+            smokeAdc: parsed.smokeAdc,
+            flameDetected: parsed.flameDetected,
+            flameRaw: parsed.flameRaw,
           },
-        })
-        .select()
-        .single();
+        });
+      } else {
+        // Insert new incident
+        const isFlame = parsed.flameDetected || parsed.flameRaw < 100;
+        const incidentId = isFlame
+          ? `INC-FLAME-${Date.now()}-${parsed.nodeId}`
+          : `INC-SMOKE-${Date.now()}-${parsed.nodeId}`;
+        const incidentTitle = isFlame ? 'OPTICAL FLAME CONFIRMED' : 'CRITICAL SMOKE DENSITY SPIKE';
+        const incidentMessage = isFlame
+          ? `IR Photodiode detected active open flame at Node ${parsed.nodeId} (ADC: ${parsed.flameRaw})`
+          : `MQ-2 particulate reading ${parsed.smokeAdc} ADC exceeds critical threshold at Node ${parsed.nodeId}`;
+
+        const { data: incidentData } = await supabase
+          .from('incidents')
+          .insert({
+            id: incidentId,
+            node_id: parsed.nodeId,
+            gateway_id: parsed.gatewayId,
+            detection_timestamp: now,
+            status: 'ACTIVE',
+            severity: 'CRITICAL',
+            title: incidentTitle,
+            message: incidentMessage,
+            relevant_telemetry: relevantTelemetry,
+            created_at: now,
+            updated_at: now,
+          })
+          .select()
+          .single();
+
+        if (incidentData) {
+          triggeredAlerts.push({
+            id: incidentData.id,
+            nodeId: parsed.nodeId,
+            nodeName: parsed.nodeId === 1 ? 'Ridge Sensor Node 1' : `Sensor Node ${parsed.nodeId}`,
+            sector: parsed.nodeId === 1 ? 'Sector 4-A (North Ridge)' : 'Sector 4-B (Pine Gulch)',
+            type: isFlame ? 'FLAME_DETECTED' : 'SMOKE_SPIKE',
+            severity: 'CRITICAL',
+            title: incidentData.title,
+            message: incidentData.message,
+            triggeredAt: incidentData.detection_timestamp,
+            status: incidentData.status,
+            sensorSnapshot: {
+              temperature: parsed.temperature,
+              humidity: parsed.humidity,
+              smokeAdc: parsed.smokeAdc,
+              flameDetected: parsed.flameDetected,
+              flameRaw: parsed.flameRaw,
+            },
+          });
+        }
+      }
 
       await supabase
         .from('sensor_nodes')
         .update({ status: 'CRITICAL', last_telemetry_at: now, updated_at: now })
         .eq('node_id', parsed.nodeId);
-
-      if (incidentData) {
-        triggeredAlerts.push({
-          id: incidentData.id,
-          nodeId: parsed.nodeId,
-          nodeName: `Sensor Node ${parsed.nodeId}`,
-          sector: parsed.nodeId === 1 ? 'Sector 4-A (North Ridge)' : 'Sector 4-B (Pine Gulch)',
-          type: 'FLAME_DETECTED',
-          severity: 'CRITICAL',
-          title: incidentData.title,
-          message: incidentData.message,
-          triggeredAt: incidentData.detection_timestamp,
-          status: incidentData.status,
-          sensorSnapshot: {
-            temperature: parsed.temperature,
-            humidity: parsed.humidity,
-            smokeAdc: parsed.smokeAdc,
-            flameDetected: true,
-            flameRaw: parsed.flameRaw,
-          },
-        });
-      }
-    } else if (parsed.smokeAdc > 2000) {
-      const incidentId = `INC-SMOKE-${Date.now()}-${parsed.nodeId}`;
-      const { data: incidentData } = await supabase
-        .from('incidents')
-        .insert({
-          id: incidentId,
-          node_id: parsed.nodeId,
-          gateway_id: parsed.gatewayId,
-          detection_timestamp: now,
-          status: 'ACTIVE',
-          severity: 'CRITICAL',
-          title: 'CRITICAL SMOKE DENSITY SPIKE',
-          message: `MQ-2 particulate reading ${parsed.smokeAdc} ADC exceeds critical threshold at Node ${parsed.nodeId}`,
-          relevant_telemetry: {
-            temperature: parsed.temperature,
-            humidity: parsed.humidity,
-            smoke_adc: parsed.smokeAdc,
-            flame_detected: false,
-            flame_raw: parsed.flameRaw,
-            rssi: parsed.rssi,
-          },
-        })
-        .select()
-        .single();
-
-      await supabase
-        .from('sensor_nodes')
-        .update({ status: 'CRITICAL', last_telemetry_at: now, updated_at: now })
-        .eq('node_id', parsed.nodeId);
-
-      if (incidentData) {
-        triggeredAlerts.push({
-          id: incidentData.id,
-          nodeId: parsed.nodeId,
-          nodeName: `Sensor Node ${parsed.nodeId}`,
-          sector: parsed.nodeId === 1 ? 'Sector 4-A (North Ridge)' : 'Sector 4-B (Pine Gulch)',
-          type: 'SMOKE_SPIKE',
-          severity: 'CRITICAL',
-          title: incidentData.title,
-          message: incidentData.message,
-          triggeredAt: incidentData.detection_timestamp,
-          status: incidentData.status,
-          sensorSnapshot: {
-            temperature: parsed.temperature,
-            humidity: parsed.humidity,
-            smokeAdc: parsed.smokeAdc,
-            flameDetected: false,
-            flameRaw: parsed.flameRaw,
-          },
-        });
-      }
     } else {
-      // Normal reading
+      // Normal or Warning reading - update node timestamp and status
       await supabase
         .from('sensor_nodes')
-        .update({ last_telemetry_at: now, updated_at: now })
+        .update({ 
+          status: computedStatus,
+          last_telemetry_at: now, 
+          updated_at: now 
+        })
         .eq('node_id', parsed.nodeId);
     }
 
     const reading: TelemetryReading = {
       id: String(insertedTelemetry.id),
       nodeId: insertedTelemetry.node_id,
-      timestamp: insertedTelemetry.server_receive_timestamp,
+      timestamp: insertedTelemetry.server_receive_timestamp || now,
       temperature: Number(insertedTelemetry.temperature),
       humidity: Number(insertedTelemetry.humidity),
       smokeAdc: Number(insertedTelemetry.smoke_adc),
@@ -363,7 +377,7 @@ export async function getTelemetryReadings(options: {
   try {
     let query = supabase
       .from('telemetry')
-      .select('*')
+      .select('*', { count: 'exact' })
       .order('created_at', { ascending: false })
       .limit(limit);
 
@@ -371,14 +385,14 @@ export async function getTelemetryReadings(options: {
       query = query.eq('node_id', options.nodeId);
     }
 
-    const { data, error } = await query;
+    const { data, count, error } = await query;
 
     if (error) {
       console.error('Supabase query error for telemetry:', error);
       throw error;
     }
 
-    const readings: TelemetryReading[] = (data as TelemetryRow[]).map((row) => ({
+    const readings: TelemetryReading[] = ((data || []) as TelemetryRow[]).map((row) => ({
       id: String(row.id),
       nodeId: row.node_id,
       timestamp: row.server_receive_timestamp || row.created_at,
@@ -395,7 +409,7 @@ export async function getTelemetryReadings(options: {
       packetSequence: row.packet_sequence ?? undefined,
     }));
 
-    return { readings, totalBuffered: readings.length };
+    return { readings, totalBuffered: count ?? readings.length };
   } catch (err) {
     console.warn('Fallback to local store telemetry on error:', err);
     const store = getStore();
@@ -419,8 +433,8 @@ export async function getSensorNodes(): Promise<{ nodes: EdgeNode[]; stats: Syst
         criticalAlerts: store.alerts.filter((a) => a.status === 'ACTIVE' && a.severity === 'CRITICAL').length,
         activeIncidents: store.alerts.filter((a) => a.status === 'ACTIVE').length,
         averageBatteryPct: 88,
-        packetsIngestedLastHour: store.packetCounter,
-        fireDangerLevel: 'MODERATE',
+        packetsIngestedLastHour: store.telemetry.length,
+        fireDangerLevel: 'LOW',
         lastPacketReceivedAt: new Date().toISOString(),
       },
     };
@@ -437,8 +451,16 @@ export async function getSensorNodes(): Promise<{ nodes: EdgeNode[]; stats: Syst
       throw error;
     }
 
-    // If table is empty, seed nodes 1 and 2
+    // If table is empty, seed nodes 1 and 2 for the 1-2 physical deployment demonstration
     if (!nodeRows || nodeRows.length === 0) {
+      await supabase.from('gateways').upsert({
+        gateway_id: 'GW-DESK-01',
+        name: 'Command Desk USB Gateway',
+        description: 'Desk ESP32 Receiver running at 115200 baud',
+        location: 'Monitoring Desk Alpha',
+        status: 'ONLINE',
+      });
+
       await supabase.from('sensor_nodes').insert([
         {
           node_id: 1,
@@ -449,7 +471,7 @@ export async function getSensorNodes(): Promise<{ nodes: EdgeNode[]; stats: Syst
           elevation: 1850,
           sector: 'Sector 4-A (North Ridge)',
           status: 'ONLINE',
-          battery_voltage: 4.1,
+          battery_voltage: 4.10,
           battery_percentage: 92,
         },
         {
@@ -514,7 +536,7 @@ export async function getSensorNodes(): Promise<{ nodes: EdgeNode[]; stats: Syst
       },
     }));
 
-    // Fetch active incidents count
+    // Fetch active incidents counts from database
     const { count: activeIncidentCount } = await supabase
       .from('incidents')
       .select('*', { count: 'exact', head: true })
@@ -530,6 +552,14 @@ export async function getSensorNodes(): Promise<{ nodes: EdgeNode[]; stats: Syst
       .from('telemetry')
       .select('*', { count: 'exact', head: true });
 
+    // Fetch latest telemetry record timestamp
+    const { data: latestTel } = await supabase
+      .from('telemetry')
+      .select('server_receive_timestamp')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
     const stats: SystemStats = {
       totalNodes: nodes.length,
       onlineNodes: nodes.filter((n) => n.status !== 'OFFLINE').length,
@@ -539,8 +569,8 @@ export async function getSensorNodes(): Promise<{ nodes: EdgeNode[]; stats: Syst
         nodes.reduce((acc, n) => acc + n.batteryPercentage, 0) / (nodes.length || 1)
       ),
       packetsIngestedLastHour: telemetryCount || 0,
-      fireDangerLevel: (criticalIncidentCount || 0) > 0 ? 'EXTREME' : 'MODERATE',
-      lastPacketReceivedAt: new Date().toISOString(),
+      fireDangerLevel: (criticalIncidentCount || 0) > 0 ? 'EXTREME' : (activeIncidentCount || 0) > 0 ? 'HIGH' : 'LOW',
+      lastPacketReceivedAt: latestTel?.server_receive_timestamp || new Date().toISOString(),
     };
 
     return { nodes, stats };
@@ -555,7 +585,7 @@ export async function getSensorNodes(): Promise<{ nodes: EdgeNode[]; stats: Syst
         criticalAlerts: 0,
         activeIncidents: 0,
         averageBatteryPct: 88,
-        packetsIngestedLastHour: store.packetCounter,
+        packetsIngestedLastHour: store.telemetry.length,
         fireDangerLevel: 'LOW',
         lastPacketReceivedAt: new Date().toISOString(),
       },
@@ -564,7 +594,7 @@ export async function getSensorNodes(): Promise<{ nodes: EdgeNode[]; stats: Syst
 }
 
 /**
- * Retrieve incidents from Supabase.
+ * Retrieve persistent incidents from Supabase.
  */
 export async function getIncidentAlerts(): Promise<{
   alerts: IncidentAlert[];
@@ -594,10 +624,10 @@ export async function getIncidentAlerts(): Promise<{
       throw error;
     }
 
-    const alerts: IncidentAlert[] = (incidentRows as IncidentRow[]).map((row) => ({
+    const alerts: IncidentAlert[] = ((incidentRows || []) as IncidentRow[]).map((row) => ({
       id: row.id,
       nodeId: row.node_id,
-      nodeName: `Sensor Node ${row.node_id}`,
+      nodeName: row.node_id === 1 ? 'Ridge Sensor Node 1' : row.node_id === 2 ? 'Pine Creek Node 2' : `Sensor Node ${row.node_id}`,
       sector: row.node_id === 1 ? 'Sector 4-A (North Ridge)' : 'Sector 4-B (Pine Gulch)',
       type: row.id.includes('FLAME') ? 'FLAME_DETECTED' : 'SMOKE_SPIKE',
       severity: row.severity,
@@ -703,7 +733,7 @@ export async function updateIncidentStatus(
       alert: updated ? {
         id: updated.id,
         nodeId: updated.node_id,
-        nodeName: `Sensor Node ${updated.node_id}`,
+        nodeName: updated.node_id === 1 ? 'Ridge Sensor Node 1' : `Sensor Node ${updated.node_id}`,
         sector: updated.node_id === 1 ? 'Sector 4-A (North Ridge)' : 'Sector 4-B (Pine Gulch)',
         type: updated.id.includes('FLAME') ? 'FLAME_DETECTED' : 'SMOKE_SPIKE',
         severity: updated.severity,

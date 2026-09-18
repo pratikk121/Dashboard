@@ -4,14 +4,25 @@ import { IngestionPayload } from '@/lib/types';
 
 /**
  * POST /api/telemetry
- * Endpoint invoked by the Python Local Bridge script (bridge.py)
- * Persists directly to Supabase PostgreSQL (telemetry and incidents tables).
- * Accepts:
- *  - JSON object with { nodeId, temperature, humidity, smokeAdc, flameDetected, flameRaw, rssi, snr, rawPayload, gatewayId }
- *  - OR direct string payload in body or JSON: "1,28.4,45.2,1390,0"
+ * Ingestion endpoint invoked by the Python USB Serial Bridge (bridge.py).
+ * Persists incoming LoRa packets directly into Supabase PostgreSQL (telemetry & incidents).
  */
 export async function POST(req: NextRequest) {
   try {
+    // Optional gateway token authentication if configured in environment
+    const expectedKey = process.env.GATEWAY_API_KEY;
+    if (expectedKey) {
+      const authHeader = req.headers.get('authorization') || '';
+      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+      const apiKeyHeader = req.headers.get('x-api-key') || '';
+      if (token !== expectedKey && apiKeyHeader !== expectedKey) {
+        return NextResponse.json(
+          { error: 'Unauthorized gateway. Invalid or missing API key.' },
+          { status: 401 }
+        );
+      }
+    }
+
     let payload: IngestionPayload = {};
 
     const contentType = req.headers.get('content-type') || '';
@@ -19,7 +30,6 @@ export async function POST(req: NextRequest) {
       payload = await req.json();
     } else {
       const text = await req.text();
-      // Handle raw LoRa string
       payload = { rawPayload: text.trim() };
     }
 
@@ -51,7 +61,7 @@ export async function POST(req: NextRequest) {
 
 /**
  * GET /api/telemetry
- * Fetch persistent telemetry readings from Supabase with optional query params:
+ * Fetch persistent telemetry records from Supabase with optional parameters:
  *   ?nodeId=1&limit=80
  */
 export async function GET(req: NextRequest) {

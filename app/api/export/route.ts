@@ -1,17 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStore } from '@/lib/store';
+import { getTelemetryReadings } from '@/lib/db/service';
 
+/**
+ * GET /api/export
+ * Exports persistent telemetry records from Supabase PostgreSQL in CSV or JSON format.
+ */
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const format = searchParams.get('format') || 'csv';
-    const store = getStore();
+    const limitParam = searchParams.get('limit');
+    const limit = limitParam ? parseInt(limitParam, 10) : 5000;
+
+    const { readings } = await getTelemetryReadings({ limit });
 
     if (format === 'json') {
       return NextResponse.json({
         exportDate: new Date().toISOString(),
-        totalReadings: store.telemetry.length,
-        readings: store.telemetry,
+        totalReadings: readings.length,
+        readings,
       });
     }
 
@@ -32,7 +39,7 @@ export async function GET(req: NextRequest) {
       'RawPayload',
     ];
 
-    const rows = store.telemetry.map((r) => [
+    const rows = readings.map((r) => [
       r.packetSequence ?? '',
       r.timestamp,
       r.nodeId,
@@ -45,7 +52,7 @@ export async function GET(req: NextRequest) {
       r.snr,
       r.batteryVoltage,
       r.gatewayId,
-      `"${r.rawPayload}"`,
+      `"${(r.rawPayload || '').replace(/"/g, '""')}"`,
     ]);
 
     const csvContent = [headers.join(','), ...rows.map((row) => row.join(','))].join('\n');

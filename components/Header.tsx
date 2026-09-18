@@ -127,9 +127,9 @@ export function Header({
               </span>
             </div>
             <p className="text-xs text-slate-400 flex items-center gap-2">
-              <span>Sierra Multi-Tenant Edge Fleet</span>
+              <span>Sierra Edge Fleet (1-2 Node Demo)</span>
               <span className="text-slate-600">•</span>
-              <span className="text-emerald-400 font-mono">Node 1-4 Online</span>
+              <span className="text-emerald-400 font-mono">Node 1-2 Deployment</span>
             </p>
           </div>
         </div>

@@ -31,26 +31,38 @@ export async function POST(req: NextRequest) {
     const supabase = getSupabaseServerClient();
 
     if (supabase) {
+      const updateData: Record<string, any> = {
+        updated_at: new Date().toISOString(),
+      };
+      if (body.name !== undefined) updateData.name = body.name;
+      if (body.sector !== undefined) updateData.sector = body.sector;
+      if (body.latitude !== undefined) updateData.latitude = body.latitude;
+      if (body.longitude !== undefined) updateData.longitude = body.longitude;
+      if (body.elevationMeters !== undefined) updateData.elevation = body.elevationMeters;
+      if (body.status !== undefined) updateData.status = body.status;
+
       const { data: updated, error } = await supabase
         .from('sensor_nodes')
-        .update({
-          name: body.name,
-          sector: body.sector,
-          latitude: body.latitude,
-          longitude: body.longitude,
-          elevation: body.elevationMeters,
-          updated_at: new Date().toISOString(),
-        })
+        .update(updateData)
         .eq('node_id', nodeId)
         .select()
         .single();
 
       if (error) {
         console.error('Failed to update node in Supabase:', error);
+        return NextResponse.json({ error: error.message }, { status: 500 });
       }
+
+      const { nodes } = await getSensorNodes();
+      const updatedNode = nodes.find((n) => n.id === nodeId);
+
+      return NextResponse.json({
+        success: true,
+        node: updatedNode,
+      });
     }
 
-    // Also update local store if fallback is used
+    // Fallback store update if Supabase is not configured
     const store = getStore();
     const existing = store.nodes.get(nodeId);
     const updatedNode: EdgeNode = {
