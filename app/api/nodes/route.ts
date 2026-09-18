@@ -42,9 +42,9 @@ export async function POST(req: NextRequest) {
       name: String(body.name || '').trim(),
       gateway_id: String(body.gateway_id || body.gatewayId || '').trim(),
       sector: String(body.sector || '').trim(),
-      latitude: body.latitude !== undefined ? Number(body.latitude) : 37.7500,
-      longitude: body.longitude !== undefined ? Number(body.longitude) : -119.5300,
-      elevation: body.elevation !== undefined ? Number(body.elevation) : 1800,
+      latitude: body.latitude !== undefined && body.latitude !== null ? Number(body.latitude) : NaN,
+      longitude: body.longitude !== undefined && body.longitude !== null ? Number(body.longitude) : NaN,
+      elevation: body.elevation !== undefined && body.elevation !== null ? Number(body.elevation) : 0,
       status: (body.status as NodeStatus) || 'REGISTERED',
     };
 
@@ -59,6 +59,12 @@ export async function POST(req: NextRequest) {
     }
     if (!input.sector) {
       return NextResponse.json({ error: 'Sector classification is required.' }, { status: 400 });
+    }
+    if (input.latitude === undefined || isNaN(input.latitude) || input.latitude < -90 || input.latitude > 90) {
+      return NextResponse.json({ error: 'Valid latitude between -90 and 90 is required.' }, { status: 400 });
+    }
+    if (input.longitude === undefined || isNaN(input.longitude) || input.longitude < -180 || input.longitude > 180) {
+      return NextResponse.json({ error: 'Valid longitude between -180 and 180 is required.' }, { status: 400 });
     }
 
     const result = await createSensorNode(input);

@@ -63,29 +63,33 @@ export function LiveTelemetryPanel({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-200 pb-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-slate-700 mr-1">Sensor Node:</span>
-          {nodes.map((node) => {
-            const isSelected = node.id === selectedNode?.id;
-            const nodeHealth = getNodeHealth(node);
-            const isCrit = node.status === 'CRITICAL';
+          {nodes.length === 0 ? (
+            <span className="text-xs text-slate-400 italic">No registered nodes in database</span>
+          ) : (
+            nodes.map((node) => {
+              const isSelected = node.id === selectedNode?.id;
+              const nodeHealth = getNodeHealth(node);
+              const isCrit = node.status === 'CRITICAL';
 
-            return (
-              <button
-                key={node.id}
-                onClick={() => setSelectedNodeId(node.id)}
-                className={`px-3 py-1 rounded text-xs font-medium transition-colors flex items-center gap-1.5 border ${
-                  isSelected
-                    ? 'bg-slate-900 border-slate-900 text-white font-semibold shadow-sm'
-                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <span className={`w-2 h-2 rounded-full inline-block ${
-                  isCrit ? 'bg-red-500' : nodeHealth.state === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400'
-                }`} />
-                <span className="font-mono">{node.id}</span>
-                <span className="text-xs opacity-75 font-normal">({node.name})</span>
-              </button>
-            );
-          })}
+              return (
+                <button
+                  key={node.id}
+                  onClick={() => setSelectedNodeId(node.id)}
+                  className={`px-3 py-1 rounded text-xs font-medium transition-colors flex items-center gap-1.5 border ${
+                    isSelected
+                      ? 'bg-slate-900 border-slate-900 text-white font-semibold shadow-sm'
+                      : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full inline-block ${
+                    isCrit ? 'bg-red-500' : nodeHealth.state === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400'
+                  }`} />
+                  <span className="font-mono">{node.id}</span>
+                  <span className="text-xs opacity-75 font-normal">({node.name})</span>
+                </button>
+              );
+            })
+          )}
         </div>
 
         {selectedNode && (

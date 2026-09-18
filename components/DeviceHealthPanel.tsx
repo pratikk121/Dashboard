@@ -140,6 +140,13 @@ export function DeviceHealthPanel({
                 </tr>
               );
             })}
+            {gateways.length === 0 && nodes.length === 0 && (
+              <tr>
+                <td colSpan={6} className="py-6 text-center text-slate-400 text-xs italic">
+                  No registered hardware gateways or sensor nodes found in database.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

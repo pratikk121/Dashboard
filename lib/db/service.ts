@@ -373,9 +373,9 @@ export async function createSensorNode(input: SensorNodeInput): Promise<{
   if (!gatewayId) return { success: false, error: 'Target Gateway is required.' };
   if (!sector) return { success: false, error: 'Sector classification is required.' };
 
-  const latitude = input.latitude !== undefined && input.latitude !== null ? Number(input.latitude) : 37.7500;
-  const longitude = input.longitude !== undefined && input.longitude !== null ? Number(input.longitude) : -119.5300;
-  const elevation = input.elevation !== undefined && input.elevation !== null ? Number(input.elevation) : 1800;
+  const latitude = input.latitude !== undefined && input.latitude !== null ? Number(input.latitude) : NaN;
+  const longitude = input.longitude !== undefined && input.longitude !== null ? Number(input.longitude) : NaN;
+  const elevation = input.elevation !== undefined && input.elevation !== null ? Number(input.elevation) : 0;
 
   if (isNaN(latitude) || latitude < -90 || latitude > 90) {
     return { success: false, error: 'Latitude must be a valid number between -90 and 90.' };

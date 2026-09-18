@@ -35,7 +35,7 @@ export function OperatorMap({
   const cartoApiKey =
     process.env.NEXT_PUBLIC_CARTO_API_KEY ||
     process.env.NEXT_PUBLIC_MAP_API_KEY ||
-    'cb1_3pyf_1_110a531c00726b777f00288c';
+    '';
 
   const standardTileUrl = cartoApiKey
     ? `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?api_key=${cartoApiKey}`
@@ -192,8 +192,12 @@ export function OperatorMap({
 
       // A. Gateways (Square base station symbol)
       gateways.forEach((gw) => {
-        const lat = Number(gw.latitude) || 37.748;
-        const lng = Number(gw.longitude) || -119.535;
+        const lat = Number(gw.latitude);
+        const lng = Number(gw.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+          // Skip unlocated gateway - never synthesize coordinates
+          return;
+        }
         allCoordinates.push([lat, lng]);
 
         const isOnline = gw.status === 'ONLINE';
@@ -262,8 +266,12 @@ export function OperatorMap({
 
       // B. Sensor Nodes (Restrained circular marker)
       nodes.forEach((node) => {
-        const lat = Number(node.latitude) || 37.751;
-        const lng = Number(node.longitude) || -119.532;
+        const lat = Number(node.latitude);
+        const lng = Number(node.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+          // Skip unlocated node - never synthesize coordinates
+          return;
+        }
         allCoordinates.push([lat, lng]);
 
         const health = getNodeHealth(node);
@@ -294,7 +302,7 @@ export function OperatorMap({
           statusText = 'Offline';
         }
 
-        const nodeShortId = node.id.replace('NODE-DEMO-', 'N');
+        const nodeShortId = node.id.length > 8 ? node.id.slice(-4) : node.id;
         const nodeIcon = L.divIcon({
           className: 'custom-node-marker',
           html: `
@@ -414,16 +422,34 @@ export function OperatorMap({
     };
   }, [isMapReady, nodes, gateways, alerts, telemetry, selectedNodeId, onSelectNode]);
 
-  // Center on fleet bounds
+  // Center on fleet bounds (only registered coordinates, default overview if empty)
   const handleCenterFleet = async () => {
     if (!mapInstanceRef.current) return;
     const L = (await import('leaflet')).default;
     const coords: [number, number][] = [];
-    nodes.forEach((n) => coords.push([Number(n.latitude) || 37.751, Number(n.longitude) || -119.532]));
-    gateways.forEach((g) => coords.push([Number(g.latitude) || 37.748, Number(g.longitude) || -119.535]));
+
+    nodes.forEach((n) => {
+      const lat = Number(n.latitude);
+      const lng = Number(n.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+        coords.push([lat, lng]);
+      }
+    });
+
+    gateways.forEach((g) => {
+      const lat = Number(g.latitude);
+      const lng = Number(g.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+        coords.push([lat, lng]);
+      }
+    });
+
     if (coords.length > 0) {
       const bounds = L.latLngBounds(coords);
       mapInstanceRef.current.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    } else {
+      // Default overview viewport when zero localized hardware exists
+      mapInstanceRef.current.setView([37.75, -119.53], 13);
     }
   };
 
