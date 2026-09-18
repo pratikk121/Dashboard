@@ -56,7 +56,9 @@ export interface TelemetryRow {
   rssi: number;
   snr: number;
   device_timestamp: string | null;
+  device_timestamp_ms?: number | null;
   gateway_receive_timestamp: string | null;
+  gateway_received_ms?: number | null;
   server_receive_timestamp: string;
   packet_sequence: number | null;
   raw_payload: string | null;
@@ -161,6 +163,8 @@ export interface TelemetryReading {
   rawPayload: string; // "NODE-DEMO-01,28.4,45.2,1390,0"
   gatewayId: string;
   packetSequence?: number;
+  deviceTimestampMs?: number | null;
+  gatewayReceivedMs?: number | null;
 }
 
 export interface IncidentAlert {
@@ -187,22 +191,61 @@ export interface IncidentAlert {
   };
 }
 
-export interface IngestionPayload {
+export interface GatewayPacketPayload {
+  node_id?: string;
   nodeId?: string | number;
   temperature?: number;
+  temp?: number;
   humidity?: number;
+  hum?: number;
+  smoke_adc?: number;
   smokeAdc?: number;
-  flameDetected?: boolean;
+  flame_raw?: number;
   flameRaw?: number;
+  flame_alert?: boolean;
+  flameDetected?: boolean;
+  timestamp_ms?: number;
+  device_timestamp_ms?: number;
+  sequence?: number;
+  packetSequence?: number;
+  battery_voltage?: number | null;
+  batteryVoltage?: number | null;
+  [key: string]: any;
+}
+
+export interface IngestionPayload {
+  // Nested gateway packet format from Python Bridge: GATEWAY_PACKET:{gateway_id, gateway_received_ms, rssi, snr, payload}
+  gateway_id?: string;
+  gateway_received_ms?: number;
+  gatewayReceivedMs?: number;
   rssi?: number;
   snr?: number;
+  payload?: GatewayPacketPayload;
+
+  // Direct flat properties (backward compatibility & test harnesses)
+  nodeId?: string | number;
+  node_id?: string | number;
+  temperature?: number;
+  temp?: number;
+  humidity?: number;
+  hum?: number;
+  smokeAdc?: number;
+  smoke_adc?: number;
+  flameDetected?: boolean;
+  flame_alert?: boolean;
+  flameRaw?: number;
+  flame_raw?: number;
   batteryVoltage?: number | null;
+  battery_voltage?: number | null;
   gatewayId?: string;
-  rawPayload?: string; // e.g. "NODE-DEMO-01,28.4,45.2,1390,0"
+  rawPayload?: string;
   apiKey?: string;
   deviceTimestamp?: string;
+  timestamp_ms?: number;
+  device_timestamp_ms?: number;
   gatewayReceiveTimestamp?: string;
   packetSequence?: number;
+  sequence?: number;
 }
 
 export interface SystemStats {

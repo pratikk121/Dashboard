@@ -129,8 +129,10 @@ if __name__ == "__main__":
 `;
 
 export const RECEIVER_GATEWAY_INO = `/*
- * Wildfire IoT Base Station Gateway (Desk Receiver)
- * Hardware: ESP32 DevKit V1 + SX1278 Ra-02 (433 MHz LoRa)
+ * ==============================================================================
+ * DEVLOGIC SYSTEMS - WILDFIRE DETECTION BASE STATION GATEWAY FIRMWARE
+ * Physical LoRa Receiver (ESP32 DevKit V1 + SX1278 Ra-02 433 MHz)
+ * ==============================================================================
  * 
  * Pins:
  *   SCK  -> GPIO 18
@@ -138,103 +140,101 @@ export const RECEIVER_GATEWAY_INO = `/*
  *   MOSI -> GPIO 23
  *   NSS  -> GPIO 5
  *   RST  -> GPIO 14
- *   DIO0 -> GPIO 2
+ *   DIO0 -> GPIO 26
  * 
- * Ingests 433 MHz LoRa packets from solar edge nodes and outputs
- * structured JSON over Serial UART (115200 baud) for the Python Bridge.
+ * Ingests 433 MHz LoRa packets from edge nodes and forwards to USB Serial (115200 baud)
+ * with framing prefix: GATEWAY_PACKET:<json>
  */
 
 #include <SPI.h>
 #include <LoRa.h>
+
+#define GATEWAY_ID "GW-DEMO-01"
 
 #define LORA_SCK 18
 #define LORA_MISO 19
 #define LORA_MOSI 23
 #define LORA_SS 5
 #define LORA_RST 14
-#define LORA_DIO0 2
+#define LORA_DIO0 26
 
 void setup() {
   Serial.begin(115200);
-  while (!Serial);
+  while (!Serial && millis() < 3000);
 
   SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, LORA_SS);
   LoRa.setPins(LORA_SS, LORA_RST, LORA_DIO0);
 
   if (!LoRa.begin(433E6)) {
-    Serial.println("{\\"error\\":\\"LoRa init failed\\"}");
+    Serial.println(F("[ERROR] SX1278 init failed!"));
     while (1);
   }
 
-  LoRa.setSpreadingFactor(10);
+  LoRa.setSpreadingFactor(7);
   LoRa.setSignalBandwidth(125E3);
   LoRa.setCodingRate4(5);
-  
-  Serial.println("{\\"status\\":\\"GATEWAY_READY\\",\\"freq\\":433E6,\\"sf\\":10}");
+  LoRa.enableCrc();
+
+  Serial.println(F("[INFO] GATEWAY_READY: GW-DEMO-01 (433MHz, SF7, BW 125kHz, CRC on)"));
 }
 
 void loop() {
   int packetSize = LoRa.parsePacket();
-  if (packetSize) {
-    String packetData = "";
-    while (LoRa.available()) {
-      packetData += (char)LoRa.read();
-    }
-
+  if (packetSize > 0) {
+    unsigned long gatewayReceivedMs = millis();
     int rssi = LoRa.packetRssi();
     float snr = LoRa.packetSnr();
 
-    // Parse CSV payload: "NODE_ID,temp,hum,smokeADC,flameDetected"
-    int idx1 = packetData.indexOf(',');
-    int idx2 = packetData.indexOf(',', idx1 + 1);
-    int idx3 = packetData.indexOf(',', idx2 + 1);
-    int idx4 = packetData.indexOf(',', idx3 + 1);
+    String rawPayload = "";
+    while (LoRa.available()) {
+      rawPayload += (char)LoRa.read();
+    }
+    rawPayload.trim();
 
-    if (idx1 > 0 && idx2 > 0 && idx3 > 0 && idx4 > 0) {
-      String nodeId = packetData.substring(0, idx1);
-      String temp = packetData.substring(idx1 + 1, idx2);
-      String hum = packetData.substring(idx2 + 1, idx3);
-      String smoke = packetData.substring(idx3 + 1, idx4);
-      String flame = packetData.substring(idx4 + 1);
-
-      // Output clean authenticated JSON over serial to PC Python Bridge
-      Serial.print("{\\"node_id\\":");
-      Serial.print(nodeId);
-      Serial.print(",\\"temp\\":");
-      Serial.print(temp);
-      Serial.print(",\\"humidity\\":");
-      Serial.print(hum);
-      Serial.print(",\\"smoke_adc\\":");
-      Serial.print(smoke);
-      Serial.print(",\\"flame\\":");
-      Serial.print(flame);
-      Serial.print(",\\"rssi\\":");
+    if (rawPayload.startsWith("{") && rawPayload.endsWith("}")) {
+      Serial.print(F("GATEWAY_PACKET:{\\"gateway_id\\":\\""));
+      Serial.print(GATEWAY_ID);
+      Serial.print(F("\\",\\"gateway_received_ms\\":"));
+      Serial.print(gatewayReceivedMs);
+      Serial.print(F(",\\"rssi\\":"));
       Serial.print(rssi);
-      Serial.print(",\\"snr\\":");
-      Serial.print(snr);
-      Serial.println("}");
-    } else {
-      // Raw string fallback
-      Serial.println(packetData);
+      Serial.print(F(",\\"snr\\":"));
+      Serial.print(snr, 1);
+      Serial.print(F(",\\"payload\\":"));
+      Serial.print(rawPayload);
+      Serial.println(F("}"));
     }
   }
 }
 `;
 
 export const TRANSMITTER_NODE_INO = `/*
- * Wildfire IoT Edge Node Transmitter (Solar Edge)
- * Hardware:
- *   - ESP32 DevKit V1 (30-pin)
- *   - SX1278 (Ra-02 433 MHz LoRa)
- *   - DHT22 (Temp & Humidity on GPIO 27)
- *   - MQ-2 (Gas & Smoke Analog on GPIO 34, ADC1_CH6)
- *   - IR Photodiode (Flame Analog on GPIO 35, ADC1_CH7)
- *   - Power: 6W Solar -> TP4056 -> 18650 -> MT3608 (Boost to 5.0V)
+ * ==============================================================================
+ * DEVLOGIC SYSTEMS - WILDFIRE DETECTION SENSOR NODE FIRMWARE
+ * Physical LoRa Solar Edge Node (ESP32 DevKit V1 + SX1278 Ra-02 433 MHz)
+ * ==============================================================================
+ * 
+ * Sensor Pins:
+ *   DHT22 DATA      -> GPIO 27
+ *   MQ-2 AO         -> GPIO 34 (ADC1_CH6)
+ *   Flame Sensor AO -> GPIO 35 (ADC1_CH7)
+ * 
+ * LoRa Pins:
+ *   NSS  -> GPIO 5
+ *   MOSI -> GPIO 23
+ *   MISO -> GPIO 19
+ *   SCK  -> GPIO 18
+ *   RST  -> GPIO 14
+ *   DIO0 -> GPIO 26
  */
 
 #include <SPI.h>
 #include <LoRa.h>
 #include <DHT.h>
+
+#define NODE_ID "NODE-DEMO-01"
+#define SAMPLE_INTERVAL_MS 2000
+#define FLAME_THRESHOLD_ADC 100
 
 #define DHTPIN 27
 #define DHTTYPE DHT22
@@ -246,12 +246,11 @@ export const TRANSMITTER_NODE_INO = `/*
 #define LORA_MOSI 23
 #define LORA_SS 5
 #define LORA_RST 14
-#define LORA_DIO0 2
-
-#define NODE_ID 1
-#define FLAME_THRESHOLD 100
+#define LORA_DIO0 26
 
 DHT dht(DHTPIN, DHTTYPE);
+unsigned long lastTransmissionMs = 0;
+uint32_t packetSequence = 0;
 
 void setup() {
   Serial.begin(115200);
@@ -264,29 +263,42 @@ void setup() {
   SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, LORA_SS);
   LoRa.setPins(LORA_SS, LORA_RST, LORA_DIO0);
   LoRa.begin(433E6);
-  LoRa.setSpreadingFactor(10);
+  LoRa.setSpreadingFactor(7);
   LoRa.setSignalBandwidth(125E3);
   LoRa.setCodingRate4(5);
-  LoRa.setTxPower(20, PA_OUTPUT_PA_BOOST_PIN);
+  LoRa.enableCrc();
+  LoRa.setTxPower(17, PA_OUTPUT_PA_BOOST_PIN);
 }
 
 void loop() {
-  float temp = dht.readTemperature();
-  float hum = dht.readHumidity();
-  int smokeADC = analogRead(MQ2_ANALOG_PIN);
-  int flameRaw = analogRead(FLAME_ANALOG_PIN);
-  bool flameDetected = (flameRaw < FLAME_THRESHOLD);
+  unsigned long currentMs = millis();
+  if (currentMs - lastTransmissionMs >= SAMPLE_INTERVAL_MS) {
+    lastTransmissionMs = currentMs;
+    packetSequence++;
 
-  if (isnan(temp)) temp = 0.0;
-  if (isnan(hum)) hum = 0.0;
+    float temperature = dht.readTemperature();
+    float humidity = dht.readHumidity();
+    int smokeAdc = analogRead(MQ2_ANALOG_PIN);
+    int flameRaw = analogRead(FLAME_ANALOG_PIN);
+    bool flameAlert = (flameRaw < FLAME_THRESHOLD_ADC);
 
-  String payload = String(NODE_ID) + "," + String(temp, 1) + "," +
-                   String(hum, 1) + "," + String(smokeADC) + "," +
-                   String(flameDetected ? 1 : 0);
+    if (isnan(temperature)) temperature = 24.0;
+    if (isnan(humidity)) humidity = 45.0;
 
-  LoRa.beginPacket();
-  LoRa.print(payload);
-  LoRa.endPacket();
-  delay(2000);
+    String payloadJson = "{\\"node_id\\":\\"" + String(NODE_ID) + "\\"," +
+                         "\\"temperature\\":" + String(temperature, 1) + "," +
+                         "\\"humidity\\":" + String(humidity, 1) + "," +
+                         "\\"smoke_adc\\":" + String(smokeAdc) + "," +
+                         "\\"flame_raw\\":" + String(flameRaw) + "," +
+                         "\\"flame_alert\\":" + String(flameAlert ? "true" : "false") + "," +
+                         "\\"timestamp_ms\\":" + String(currentMs) + "," +
+                         "\\"sequence\\":" + String(packetSequence) + "}";
+
+    LoRa.beginPacket();
+    LoRa.print(payloadJson);
+    LoRa.endPacket();
+
+    Serial.println(payloadJson);
+  }
 }
 `;

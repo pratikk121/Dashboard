@@ -1,4 +1,14 @@
-import { EdgeNode, TelemetryReading, IncidentAlert, SystemStats, IngestionPayload, GatewayRow } from './types';
+import { 
+  EdgeNode, 
+  TelemetryReading, 
+  IncidentAlert, 
+  IngestionPayload, 
+  SystemStats,
+  GatewayRow,
+  NodeStatus,
+  AlertStatus
+} from './types';
+import { parseLoRaPayload } from './telemetry_parser';
 
 // Global memory container used strictly as a non-persistent development fallback
 // when Supabase PostgreSQL credentials are not yet configured.
@@ -43,7 +53,21 @@ function initializeStore() {
   const nodes = new Map<string, EdgeNode>();
   const now = new Date().toISOString();
 
-  // Initial gateway
+  // Initial gateways
+  gateways.set('GW-DEMO-01', {
+    gateway_id: 'GW-DEMO-01',
+    name: 'Primary LoRa Base Station',
+    description: 'ESP32 Receiver with SX1278 (433 MHz) connected to Hardware PC',
+    location: 'Command Post Alpha',
+    latitude: 37.7500,
+    longitude: -119.5300,
+    status: 'ONLINE',
+    last_heartbeat: now,
+    credential_hash: null,
+    created_at: now,
+    updated_at: now,
+  });
+
   gateways.set('GW-DESK-01', {
     gateway_id: 'GW-DESK-01',
     name: 'Command Desk USB Gateway',
@@ -64,7 +88,7 @@ function initializeStore() {
       id: 'NODE-DEMO-01',
       nodeKey: 'NODE-DEMO-01',
       name: 'Ridge Sensor Node 1',
-      gatewayId: 'GW-DESK-01',
+      gatewayId: 'GW-DEMO-01',
       sector: 'Sector 4-A (North Ridge)',
       latitude: 37.7510,
       longitude: -119.5320,
@@ -83,7 +107,7 @@ function initializeStore() {
       id: 'NODE-DEMO-02',
       nodeKey: 'NODE-DEMO-02',
       name: 'Pine Creek Node 2',
-      gatewayId: 'GW-DESK-01',
+      gatewayId: 'GW-DEMO-01',
       sector: 'Sector 4-B (Pine Gulch)',
       latitude: 37.7460,
       longitude: -119.5280,
@@ -121,92 +145,118 @@ export function getStore() {
 }
 
 /**
- * Fallback parser and memory-ingestion handler when Supabase is not connected.
+ * Ingestion handler for store fallback.
+ * Strictly validates physical sensor boundaries, verifies gateway & node registration,
+ * and idempotently deduplicates on (nodeId, packetSequence).
  */
 export function processIngestion(payload: IngestionPayload): {
   success: boolean;
-  reading: TelemetryReading;
+  statusCode: number;
+  error?: string;
+  isDuplicate?: boolean;
+  reading?: TelemetryReading;
   triggeredAlerts: IncidentAlert[];
 } {
+  const parsed = parseLoRaPayload(payload);
   const store = getStore();
-  store.packetCounter++;
-
-  let rawNodeId = String(payload.nodeId ?? 'NODE-DEMO-01').trim();
-  if (rawNodeId === '1') rawNodeId = 'NODE-DEMO-01';
-  if (rawNodeId === '2') rawNodeId = 'NODE-DEMO-02';
-  const nodeId = rawNodeId;
-
-  let temp = payload.temperature ?? 24.0;
-  let hum = payload.humidity ?? 45.0;
-  let smokeAdc = payload.smokeAdc ?? 1385;
-  let flameDetected = payload.flameDetected ?? false;
-  let flameRaw = payload.flameRaw ?? (flameDetected ? 42 : 220);
-  let rawPayload = payload.rawPayload || '';
-
-  if (payload.rawPayload && typeof payload.rawPayload === 'string') {
-    const parts = payload.rawPayload.trim().split(',');
-    if (parts.length >= 5) {
-      const parsedId = parts[0].trim();
-      const parsedTemp = parseFloat(parts[1]);
-      const parsedHum = parseFloat(parts[2]);
-      const parsedSmoke = parseInt(parts[3], 10);
-      const parsedFlame = parseInt(parts[4], 10) === 1;
-
-      if (parsedId) {
-        rawNodeId = parsedId === '1' ? 'NODE-DEMO-01' : parsedId === '2' ? 'NODE-DEMO-02' : parsedId;
-      }
-      if (!isNaN(parsedTemp)) temp = parsedTemp;
-      if (!isNaN(parsedHum)) hum = parsedHum;
-      if (!isNaN(parsedSmoke)) smokeAdc = parsedSmoke;
-      flameDetected = parsedFlame;
-      flameRaw = flameDetected ? 42 : 215;
-    }
-  } else {
-    rawPayload = `${nodeId},${temp.toFixed(1)},${hum.toFixed(1)},${smokeAdc},${flameDetected ? 1 : 0}`;
-  }
-
-  if (flameRaw < 100) {
-    flameDetected = true;
-  }
-
-  let node = store.nodes.get(nodeId);
-  if (!node) {
-    node = {
-      id: nodeId,
-      nodeKey: nodeId,
-      name: `Sensor Node ${nodeId}`,
-      gatewayId: payload.gatewayId || 'GW-DESK-01',
-      sector: `Forest Sector ${nodeId}`,
-      latitude: 37.7500,
-      longitude: -119.5300,
-      elevationMeters: 1800,
-      status: 'ONLINE',
-      batteryVoltage: payload.batteryVoltage ?? 4.0,
-      batteryPercentage: 85,
-      solarCharging: true,
-      solarCurrentMa: 300,
-      lastTelemetryAt: new Date().toISOString(),
-      firmwareVersion: 'v1.4.2-lora433',
-      hardwareConfig: DEFAULT_HARDWARE_CONFIG,
-      thresholds: DEFAULT_THRESHOLDS,
-    };
-    store.nodes.set(nodeId, node);
-  }
-
-  node.lastTelemetryAt = new Date().toISOString();
-  if (payload.batteryVoltage !== undefined && payload.batteryVoltage !== null) {
-    node.batteryVoltage = payload.batteryVoltage;
-    node.batteryPercentage = Math.min(100, Math.max(0, Math.round(((payload.batteryVoltage - 3.2) / 1.0) * 100)));
-  }
-
-  const triggeredAlerts: IncidentAlert[] = [];
   const nowStr = new Date().toISOString();
 
-  if (flameDetected || flameRaw < (node.thresholds?.flameAdcThreshold ?? 100)) {
+  // 1. Boundary & syntax validation
+  if (!parsed.isValid) {
+    return {
+      success: false,
+      statusCode: 400,
+      error: parsed.validationError || 'Invalid telemetry payload format or out-of-range sensor values.',
+      triggeredAlerts: [],
+    };
+  }
+
+  // 2. Gateway registration check
+  const gateway = store.gateways.get(parsed.gatewayId);
+  if (!gateway) {
+    return {
+      success: false,
+      statusCode: 403,
+      error: `Gateway '${parsed.gatewayId}' is not registered in system.`,
+      triggeredAlerts: [],
+    };
+  }
+  if (gateway.status === 'INACTIVE') {
+    return {
+      success: false,
+      statusCode: 403,
+      error: `Gateway '${parsed.gatewayId}' is deactivated / inactive.`,
+      triggeredAlerts: [],
+    };
+  }
+
+  // 3. Node registration check
+  const node = store.nodes.get(parsed.nodeId);
+  if (!node) {
+    return {
+      success: false,
+      statusCode: 403,
+      error: `Sensor node '${parsed.nodeId}' is not registered in system.`,
+      triggeredAlerts: [],
+    };
+  }
+  if (node.status === 'INACTIVE') {
+    return {
+      success: false,
+      statusCode: 403,
+      error: `Sensor node '${parsed.nodeId}' is deactivated / inactive.`,
+      triggeredAlerts: [],
+    };
+  }
+  if (node.gatewayId && node.gatewayId !== parsed.gatewayId) {
+    return {
+      success: false,
+      statusCode: 403,
+      error: `Sensor node '${parsed.nodeId}' is assigned to gateway '${node.gatewayId}', not '${parsed.gatewayId}'.`,
+      triggeredAlerts: [],
+    };
+  }
+
+  // 4. Sequence deduplication check
+  if (parsed.packetSequence !== undefined && parsed.packetSequence !== null) {
+    const existing = store.telemetry.find(
+      (t) => t.nodeId === parsed.nodeId && t.packetSequence === parsed.packetSequence
+    );
+    if (existing) {
+      // Return 200 OK duplicate ACK without storing duplicate record
+      return {
+        success: true,
+        statusCode: 200,
+        isDuplicate: true,
+        reading: existing,
+        triggeredAlerts: [],
+      };
+    }
+  }
+
+  // 5. Update gateway heartbeat & status
+  gateway.last_heartbeat = nowStr;
+  gateway.status = 'ONLINE';
+  gateway.updated_at = nowStr;
+
+  // 6. Update node telemetry & battery
+  node.lastTelemetryAt = nowStr;
+  if (parsed.batteryVoltage !== undefined && parsed.batteryVoltage !== null) {
+    node.batteryVoltage = parsed.batteryVoltage;
+    node.batteryPercentage = Math.min(100, Math.max(0, Math.round(((parsed.batteryVoltage - 3.2) / 1.0) * 100)));
+  }
+
+  // 7. Alert & incident threshold evaluation
+  const triggeredAlerts: IncidentAlert[] = [];
+  const isFlame = parsed.flameDetected || parsed.flameRaw < (node.thresholds?.flameAdcThreshold ?? 100);
+  const isSmokeCritical = parsed.smokeAdc >= (node.thresholds?.smokeCriticalAdc ?? 2200);
+  const isSmokeWarning = parsed.smokeAdc >= (node.thresholds?.smokeWarningAdc ?? 1600);
+
+  if (isFlame) {
     node.status = 'CRITICAL';
     const alert: IncidentAlert = {
-      id: `INC-FLAME-${Date.now()}-${nodeId}`,
-      nodeId,
+      id: `INC-FLAME-${Date.now()}-${parsed.nodeId}`,
+      nodeId: parsed.nodeId,
       nodeName: node.name,
       sector: node.sector,
       type: 'FLAME_DETECTED',
@@ -216,61 +266,64 @@ export function processIngestion(payload: IngestionPayload): {
       triggeredAt: nowStr,
       status: 'ACTIVE',
       sensorSnapshot: {
-        temperature: temp,
-        humidity: hum,
-        smokeAdc,
+        temperature: parsed.temperature,
+        humidity: parsed.humidity,
+        smokeAdc: parsed.smokeAdc,
         flameDetected: true,
-        flameRaw,
+        flameRaw: parsed.flameRaw,
       },
     };
     triggeredAlerts.push(alert);
     store.alerts.unshift(alert);
-  } else if (smokeAdc >= (node.thresholds?.smokeCriticalAdc ?? 2200)) {
+  } else if (isSmokeCritical) {
     node.status = 'CRITICAL';
     const alert: IncidentAlert = {
-      id: `INC-SMOKE-${Date.now()}-${nodeId}`,
-      nodeId,
+      id: `INC-SMOKE-${Date.now()}-${parsed.nodeId}`,
+      nodeId: parsed.nodeId,
       nodeName: node.name,
       sector: node.sector,
       type: 'SMOKE_SPIKE',
       severity: 'CRITICAL',
       title: 'CRITICAL SMOKE DENSITY SPIKE',
-      message: `MQ-2 particulate reading ${smokeAdc} ADC exceeds critical threshold`,
+      message: `MQ-2 particulate reading ${parsed.smokeAdc} ADC exceeds critical threshold`,
       triggeredAt: nowStr,
       status: 'ACTIVE',
       sensorSnapshot: {
-        temperature: temp,
-        humidity: hum,
-        smokeAdc,
+        temperature: parsed.temperature,
+        humidity: parsed.humidity,
+        smokeAdc: parsed.smokeAdc,
         flameDetected: false,
-        flameRaw,
+        flameRaw: parsed.flameRaw,
       },
     };
     triggeredAlerts.push(alert);
     store.alerts.unshift(alert);
-  } else if (smokeAdc >= (node.thresholds?.smokeWarningAdc ?? 1600)) {
+  } else if (isSmokeWarning) {
     if (node.status !== 'CRITICAL') node.status = 'WARNING';
   } else {
-    if (node.status !== 'CRITICAL') {
-      node.status = 'ONLINE';
-    }
+    if (node.status !== 'CRITICAL') node.status = 'ONLINE';
   }
 
+  store.packetCounter++;
+
+  // 8. Construct telemetry reading record
   const reading: TelemetryReading = {
     id: `tel-${store.packetCounter}`,
-    nodeId,
+    nodeId: parsed.nodeId,
     timestamp: nowStr,
-    temperature: temp,
-    humidity: hum,
-    smokeAdc,
-    flameDetected,
-    flameRaw,
-    rssi: payload.rssi ?? -75,
-    snr: payload.snr ?? 8.0,
+    temperature: parsed.temperature,
+    humidity: parsed.humidity,
+    smokeAdc: parsed.smokeAdc,
+    flameDetected: parsed.flameDetected,
+    flameRaw: parsed.flameRaw,
+    rssi: parsed.rssi,
+    snr: parsed.snr,
     batteryVoltage: node.batteryVoltage,
-    rawPayload,
-    gatewayId: payload.gatewayId || 'GW-DESK-01',
-    packetSequence: store.packetCounter,
+    rawPayload: parsed.rawPayload,
+    gatewayId: parsed.gatewayId,
+    packetSequence: parsed.packetSequence ?? store.packetCounter,
+    deviceTimestampMs: parsed.deviceTimestampMs,
+    gatewayReceivedMs: parsed.gatewayReceivedMs,
   };
 
   store.telemetry.unshift(reading);
@@ -280,6 +333,8 @@ export function processIngestion(payload: IngestionPayload): {
 
   return {
     success: true,
+    statusCode: 201,
+    isDuplicate: false,
     reading,
     triggeredAlerts,
   };

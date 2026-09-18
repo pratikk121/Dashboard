@@ -61,18 +61,21 @@ CREATE TABLE IF NOT EXISTS telemetry (
     flame_raw INTEGER,                                            -- IR Photodiode Analog ADC (ambient 200-240, flame < 100)
     rssi DECIMAL(5, 2) DEFAULT -75.0,                             -- LoRa RSSI in dBm
     snr DECIMAL(4, 2) DEFAULT 8.0,                                -- LoRa SNR in dB
-    device_timestamp TIMESTAMPTZ,                                 -- Edge device timestamp
-    gateway_receive_timestamp TIMESTAMPTZ,                        -- USB Gateway received timestamp
+    device_timestamp TIMESTAMPTZ,                                 -- Edge device timestamp (ISO)
+    device_timestamp_ms BIGINT,                                   -- Edge device monotonic timestamp (millis)
+    gateway_receive_timestamp TIMESTAMPTZ,                        -- USB Gateway received timestamp (ISO)
+    gateway_received_ms BIGINT,                                   -- USB Gateway monotonic received timestamp (millis)
     server_receive_timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),  -- Next.js API received timestamp
     packet_sequence INTEGER,                                      -- Packet sequence counter
-    raw_payload TEXT,                                             -- Original LoRa UART line e.g. "NODE-DEMO-01,28.4,45.2,1390,0"
+    raw_payload TEXT,                                             -- Original LoRa UART line or JSON packet
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Telemetry Indexes for Time-Series and Node Lookups
+-- Telemetry Indexes for Time-Series, Node Lookups, and Idempotent Sequence Deduplication
 CREATE INDEX IF NOT EXISTS idx_telemetry_node_created ON telemetry (node_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_telemetry_created_at ON telemetry (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_telemetry_gateway ON telemetry (gateway_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_telemetry_node_seq ON telemetry (node_id, packet_sequence) WHERE packet_sequence IS NOT NULL;
 
 -- 4. INCIDENTS (Active Wildfire Detections and Alerts)
 CREATE TABLE IF NOT EXISTS incidents (
@@ -242,14 +245,16 @@ EXECUTE FUNCTION fn_evaluate_telemetry_alert();
 
 -- 7. DEMONSTRATION SEED DATA (Physical Hardware Nodes: NODE-DEMO-01, NODE-DEMO-02)
 INSERT INTO gateways (gateway_id, name, description, location, status) 
-VALUES ('GW-DESK-01', 'Command Desk USB Gateway', 'Desk ESP32 Receiver running at 115200 baud', 'Monitoring Desk Alpha', 'ONLINE')
-ON CONFLICT (gateway_id) DO NOTHING;
+VALUES 
+  ('GW-DEMO-01', 'Primary LoRa Base Station', 'ESP32 Receiver with SX1278 (433 MHz) connected to Hardware PC', 'Command Post Alpha', 'ONLINE'),
+  ('GW-DESK-01', 'Command Desk USB Gateway', 'Desk ESP32 Receiver running at 115200 baud', 'Monitoring Desk Alpha', 'ONLINE')
+ON CONFLICT (gateway_id) DO UPDATE SET status = 'ONLINE';
 
 INSERT INTO sensor_nodes (node_id, name, gateway_id, latitude, longitude, elevation, sector, status, battery_voltage, battery_percentage)
 VALUES 
-  ('NODE-DEMO-01', 'Ridge Sensor Node 1', 'GW-DESK-01', 37.7510, -119.5320, 1850, 'Sector 4-A (North Ridge)', 'ONLINE', 4.10, 92),
-  ('NODE-DEMO-02', 'Pine Creek Node 2', 'GW-DESK-01', 37.7460, -119.5280, 1720, 'Sector 4-B (Pine Gulch)', 'ONLINE', 3.95, 84)
-ON CONFLICT (node_id) DO NOTHING;`;
+  ('NODE-DEMO-01', 'Ridge Sensor Node 1', 'GW-DEMO-01', 37.7510, -119.5320, 1850, 'Sector 4-A (North Ridge)', 'ONLINE', 4.10, 92),
+  ('NODE-DEMO-02', 'Pine Creek Node 2', 'GW-DEMO-01', 37.7460, -119.5280, 1720, 'Sector 4-B (Pine Gulch)', 'ONLINE', 3.95, 84)
+ON CONFLICT (node_id) DO UPDATE SET gateway_id = EXCLUDED.gateway_id;`;
 
 export function SchemaViewer() {
   const [copied, setCopied] = useState(false);

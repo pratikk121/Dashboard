@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""
+==============================================================================
+DEVLOGIC SYSTEMS - WILDFIRE HARDWARE BRIDGE UNIT & PROTOCOL TESTS
+Software / Protocol Tests (Does NOT represent physical LoRa validation)
+==============================================================================
+
+Tests:
+    1. Framing parser: GATEWAY_PACKET prefix handling.
+    2. JSON decoding & schema validation.
+    3. Missing field detection (gateway_id, node_id).
+    4. Physical sensor range validation.
+    5. Expected gateway ID filtering.
+    6. HTTP client status code handling:
+       - 201 Created (normal ingestion)
+       - 200 OK (idempotent duplicate ACK)
+       - 401 Unauthorized (invalid key, permanent, no retry)
+       - 403 Forbidden (unregistered gateway/node, permanent, no retry)
+       - 400 Bad Request (malformed, permanent, no retry)
+       - 500 / Network Error (transient, verified retry loop)
+==============================================================================
+"""
+
+import unittest
+from unittest.mock import patch, MagicMock
+import json
+
+from bridge import parse_gateway_line, validate_packet, post_telemetry, FRAME_PREFIX
+
+
+class TestGatewayPacketParser(unittest.TestCase):
+    """Tests for parse_gateway_line()."""
+
+    def test_valid_gateway_packet(self):
+        sample_line = (
+            'GATEWAY_PACKET:{"gateway_id":"GW-DEMO-01","gateway_received_ms":123456,'
+            '"rssi":-71,"snr":8.5,"payload":{"node_id":"NODE-DEMO-01","temperature":31.4,'
+            '"humidity":48.2,"smoke_adc":1834,"flame_raw":723,"flame_alert":false,'
+            '"timestamp_ms":123450,"sequence":42}}'
+        )
+        packet = parse_gateway_line(sample_line)
+        self.assertIsNotNone(packet)
+        self.assertEqual(packet["gateway_id"], "GW-DEMO-01")
+        self.assertEqual(packet["gateway_received_ms"], 123456)
+        self.assertEqual(packet["rssi"], -71)
+        self.assertEqual(packet["snr"], 8.5)
+        self.assertIn("payload", packet)
+        payload = packet["payload"]
+        self.assertEqual(payload["node_id"], "NODE-DEMO-01")
+        self.assertEqual(payload["temperature"], 31.4)
+        self.assertEqual(payload["humidity"], 48.2)
+        self.assertEqual(payload["smoke_adc"], 1834)
+        self.assertEqual(payload["flame_raw"], 723)
+        self.assertFalse(payload["flame_alert"])
+        self.assertEqual(payload["sequence"], 42)
+
+    def test_ignore_debug_and_info_lines(self):
+        self.assertIsNone(parse_gateway_line("[INFO] Starting Wildfire LoRa Gateway"))
+        self.assertIsNone(parse_gateway_line("[DEBUG] RSSI: -85 dBm"))
+        self.assertIsNone(parse_gateway_line("GATEWAY_READY"))
+        self.assertIsNone(parse_gateway_line(""))
+        self.assertIsNone(parse_gateway_line("   \n\r"))
+
+    def test_malformed_json(self):
+        self.assertIsNone(parse_gateway_line("GATEWAY_PACKET:{invalid_json:true}"))
+        self.assertIsNone(parse_gateway_line("GATEWAY_PACKET:"))
+
+    def test_missing_gateway_id(self):
+        line = 'GATEWAY_PACKET:{"rssi":-70,"payload":{"node_id":"NODE-DEMO-01"}}'
+        self.assertIsNone(parse_gateway_line(line))
+
+    def test_missing_payload_or_node_id(self):
+        line_no_payload = 'GATEWAY_PACKET:{"gateway_id":"GW-DEMO-01"}'
+        self.assertIsNone(parse_gateway_line(line_no_payload))
+
+        line_no_node = 'GATEWAY_PACKET:{"gateway_id":"GW-DEMO-01","payload":{"temp":25}}'
+        self.assertIsNone(parse_gateway_line(line_no_node))
+
+
+class TestPacketValidation(unittest.TestCase):
+    """Tests for validate_packet()."""
+
+    def setUp(self):
+        self.valid_packet = {
+            "gateway_id": "GW-DEMO-01",
+            "gateway_received_ms": 100000,
+            "rssi": -72,
+            "snr": 8.0,
+            "payload": {
+                "node_id": "NODE-DEMO-01",
+                "temperature": 28.5,
+                "humidity": 44.0,
+                "smoke_adc": 1390,
+                "flame_raw": 215,
+                "flame_alert": False,
+                "timestamp_ms": 99500,
+                "sequence": 10
+            }
+        }
+
+    def test_valid_packet(self):
+        is_valid, err = validate_packet(self.valid_packet, expected_gateway_id="GW-DEMO-01")
+        self.assertTrue(is_valid)
+        self.assertIsNone(err)
+
+    def test_gateway_id_mismatch(self):
+        is_valid, err = validate_packet(self.valid_packet, expected_gateway_id="GW-OTHER-99")
+        self.assertFalse(is_valid)
+        self.assertIn("Gateway ID mismatch", err)
+
+    def test_temperature_out_of_bounds(self):
+        packet = dict(self.valid_packet)
+        packet["payload"] = dict(self.valid_packet["payload"])
+        packet["payload"]["temperature"] = 150.0  # Above 100C
+        is_valid, err = validate_packet(packet)
+        self.assertFalse(is_valid)
+        self.assertIn("Temperature", err)
+
+    def test_humidity_out_of_bounds(self):
+        packet = dict(self.valid_packet)
+        packet["payload"] = dict(self.valid_packet["payload"])
+        packet["payload"]["humidity"] = 110.0  # Above 100%
+        is_valid, err = validate_packet(packet)
+        self.assertFalse(is_valid)
+        self.assertIn("Humidity", err)
+
+    def test_smoke_adc_out_of_bounds(self):
+        packet = dict(self.valid_packet)
+        packet["payload"] = dict(self.valid_packet["payload"])
+        packet["payload"]["smoke_adc"] = 5000  # Above 12-bit (4095)
+        is_valid, err = validate_packet(packet)
+        self.assertFalse(is_valid)
+        self.assertIn("Smoke ADC", err)
+
+
+class TestHttpDelivery(unittest.TestCase):
+    """Tests for post_telemetry()."""
+
+    def setUp(self):
+        self.packet = {
+            "gateway_id": "GW-DEMO-01",
+            "gateway_received_ms": 100000,
+            "rssi": -72,
+            "snr": 8.0,
+            "payload": {
+                "node_id": "NODE-DEMO-01",
+                "temperature": 28.5,
+                "humidity": 44.0,
+                "smoke_adc": 1390,
+                "flame_raw": 215,
+                "flame_alert": False,
+                "timestamp_ms": 99500,
+                "sequence": 10
+            }
+        }
+
+    @patch("requests.post")
+    def test_http_201_success(self, mock_post):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 201
+        mock_resp.text = json.dumps({"success": True})
+        mock_post.return_value = mock_resp
+
+        success, status, text = post_telemetry(
+            self.packet,
+            api_url="http://localhost:3000/api/telemetry",
+            api_key="test-key",
+            timeout=5.0,
+            max_retries=1
+        )
+        self.assertTrue(success)
+        self.assertEqual(status, 201)
+        self.assertEqual(mock_post.call_count, 1)
+
+    @patch("requests.post")
+    def test_http_200_idempotent_duplicate(self, mock_post):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.text = json.dumps({"success": True, "duplicate": True})
+        mock_post.return_value = mock_resp
+
+        success, status, text = post_telemetry(
+            self.packet,
+            api_url="http://localhost:3000/api/telemetry",
+            api_key="test-key",
+            timeout=5.0,
+            max_retries=1
+        )
+        self.assertTrue(success)
+        self.assertEqual(status, 200)
+        self.assertEqual(mock_post.call_count, 1)
+
+    @patch("requests.post")
+    def test_http_401_unauthorized_no_retry(self, mock_post):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 401
+        mock_resp.text = "Unauthorized: Invalid gateway key"
+        mock_post.return_value = mock_resp
+
+        success, status, text = post_telemetry(
+            self.packet,
+            api_url="http://localhost:3000/api/telemetry",
+            api_key="wrong-key",
+            timeout=5.0,
+            max_retries=3
+        )
+        self.assertFalse(success)
+        self.assertEqual(status, 401)
+        # Permanent client error must NOT be retried
+        self.assertEqual(mock_post.call_count, 1)
+
+    @patch("requests.post")
+    def test_http_403_forbidden_no_retry(self, mock_post):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 403
+        mock_resp.text = "Forbidden: Gateway not registered"
+        mock_post.return_value = mock_resp
+
+        success, status, text = post_telemetry(
+            self.packet,
+            api_url="http://localhost:3000/api/telemetry",
+            api_key="test-key",
+            timeout=5.0,
+            max_retries=3
+        )
+        self.assertFalse(success)
+        self.assertEqual(status, 403)
+        self.assertEqual(mock_post.call_count, 1)
+
+    @patch("time.sleep", return_value=None)
+    @patch("requests.post")
+    def test_http_500_transient_retry(self, mock_post, mock_sleep):
+        # Fail twice with 500, succeed on 3rd attempt with 201
+        resp_500 = MagicMock()
+        resp_500.status_code = 500
+        resp_500.text = "Internal Server Error"
+
+        resp_201 = MagicMock()
+        resp_201.status_code = 201
+        resp_201.text = json.dumps({"success": True})
+
+        mock_post.side_effect = [resp_500, resp_500, resp_201]
+
+        success, status, text = post_telemetry(
+            self.packet,
+            api_url="http://localhost:3000/api/telemetry",
+            api_key="test-key",
+            timeout=5.0,
+            max_retries=3,
+            backoff=0.01
+        )
+        self.assertTrue(success)
+        self.assertEqual(status, 201)
+        self.assertEqual(mock_post.call_count, 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,123 +16,10 @@ import {
   AlertStatus
 } from '@/lib/types';
 import { getStore, processIngestion as processInMemoryIngestion } from '@/lib/store';
+import { parseLoRaPayload, ParsedLoRaPayload } from '@/lib/telemetry_parser';
 
-// ==========================================
-// PARSING HELPERS FOR SERIAL/LORA PAYLOADS
-// ==========================================
-
-export function parseLoRaPayload(payload: IngestionPayload): {
-  nodeId: string;
-  temperature: number;
-  humidity: number;
-  smokeAdc: number;
-  flameDetected: boolean;
-  flameRaw: number;
-  rssi: number;
-  snr: number;
-  batteryVoltage: number | null;
-  rawPayload: string;
-  gatewayId: string;
-  packetSequence?: number;
-  deviceTimestamp?: string;
-  gatewayReceiveTimestamp?: string;
-} {
-  let rawNodeId = String(payload.nodeId ?? 'NODE-DEMO-01').trim();
-  if (rawNodeId === '1') rawNodeId = 'NODE-DEMO-01';
-  if (rawNodeId === '2') rawNodeId = 'NODE-DEMO-02';
-  let nodeId = rawNodeId;
-
-  let temperature = payload.temperature ?? 24.0;
-  let humidity = payload.humidity ?? 45.0;
-  let smokeAdc = payload.smokeAdc ?? 1385;
-  let flameDetected = payload.flameDetected ?? false;
-  let flameRaw = payload.flameRaw ?? (flameDetected ? 42 : 220);
-  let rssi = payload.rssi ?? -75.0;
-  let snr = payload.snr ?? 8.0;
-  let batteryVoltage = payload.batteryVoltage ?? 4.0;
-  let gatewayId = (payload.gatewayId || 'GW-DESK-01').trim();
-  let rawPayload = payload.rawPayload || '';
-
-  // Parse raw UART string if provided: "NODE_ID,temp,hum,smokeADC,flameDetected"
-  if (payload.rawPayload && typeof payload.rawPayload === 'string') {
-    const cleaned = payload.rawPayload.trim();
-    if (cleaned.startsWith('{') && cleaned.endsWith('}')) {
-      try {
-        const parsed = JSON.parse(cleaned);
-        if (parsed.node_id !== undefined || parsed.nodeId !== undefined) {
-          const rawId = String(parsed.node_id ?? parsed.nodeId).trim();
-          nodeId = rawId === '1' ? 'NODE-DEMO-01' : rawId === '2' ? 'NODE-DEMO-02' : rawId;
-        }
-        if (parsed.temp !== undefined || parsed.temperature !== undefined) {
-          temperature = Number(parsed.temp ?? parsed.temperature);
-        }
-        if (parsed.humidity !== undefined || parsed.hum !== undefined) {
-          humidity = Number(parsed.humidity ?? parsed.hum);
-        }
-        if (parsed.smoke_adc !== undefined || parsed.smokeAdc !== undefined) {
-          smokeAdc = Number(parsed.smoke_adc ?? parsed.smokeAdc);
-        }
-        if (parsed.flame !== undefined || parsed.flame_detected !== undefined || parsed.flameDetected !== undefined) {
-          flameDetected = Boolean(parsed.flame ?? parsed.flame_detected ?? parsed.flameDetected);
-        }
-        if (parsed.flame_raw !== undefined || parsed.flameRaw !== undefined) {
-          flameRaw = Number(parsed.flame_raw ?? parsed.flameRaw);
-        }
-        if (parsed.rssi !== undefined) rssi = Number(parsed.rssi);
-        if (parsed.snr !== undefined) snr = Number(parsed.snr);
-        if (parsed.gateway_id !== undefined || parsed.gatewayId !== undefined) {
-          gatewayId = String(parsed.gateway_id ?? parsed.gatewayId).trim();
-        }
-      } catch {
-        // Fallback to CSV split
-      }
-    } else {
-      const parts = cleaned.split(',').map((p) => p.trim());
-      if (parts.length >= 5) {
-        const rawId = parts[0];
-        nodeId = rawId === '1' ? 'NODE-DEMO-01' : rawId === '2' ? 'NODE-DEMO-02' : rawId;
-        const parsedTemp = parseFloat(parts[1]);
-        const parsedHum = parseFloat(parts[2]);
-        const parsedSmoke = parseInt(parts[3], 10);
-        const parsedFlame = parseInt(parts[4], 10);
-
-        if (!isNaN(parsedTemp)) temperature = parsedTemp;
-        if (!isNaN(parsedHum)) humidity = parsedHum;
-        if (!isNaN(parsedSmoke)) smokeAdc = parsedSmoke;
-        if (!isNaN(parsedFlame)) {
-          flameDetected = parsedFlame === 1;
-          flameRaw = flameDetected ? 42 : 220;
-        }
-      }
-    }
-  }
-
-  // Optical flame condition: flameRaw < 100 triggers flameDetected
-  if (flameRaw < 100) {
-    flameDetected = true;
-  }
-
-  if (!rawPayload) {
-    rawPayload = `${nodeId},${temperature.toFixed(1)},${humidity.toFixed(1)},${smokeAdc},${flameDetected ? 1 : 0}`;
-  }
-
-  return {
-    nodeId,
-    temperature,
-    humidity,
-    smokeAdc,
-    flameDetected,
-    flameRaw,
-    rssi,
-    snr,
-    batteryVoltage,
-    rawPayload,
-    gatewayId,
-    packetSequence: payload.packetSequence,
-    deviceTimestamp: payload.deviceTimestamp,
-    gatewayReceiveTimestamp: payload.gatewayReceiveTimestamp,
-  };
-}
+export { parseLoRaPayload };
+export type { ParsedLoRaPayload };
 
 // ==========================================
 // GATEWAY MANAGEMENT SERVICE METHODS
@@ -1005,11 +892,26 @@ export async function getSensorNodes(options?: { gatewayId?: string }): Promise<
 // ==========================================
 
 export async function persistTelemetryReading(payload: IngestionPayload): Promise<{
-  reading: TelemetryReading;
+  success: boolean;
+  statusCode: number;
+  error?: string;
+  isDuplicate?: boolean;
+  reading?: TelemetryReading;
   triggeredAlerts: IncidentAlert[];
 }> {
   const parsed = parseLoRaPayload(payload);
   const now = new Date().toISOString();
+
+  // 1. Boundary & syntax validation
+  if (!parsed.isValid) {
+    return {
+      success: false,
+      statusCode: 400,
+      error: parsed.validationError || 'Invalid telemetry payload format or out-of-range sensor values.',
+      triggeredAlerts: [],
+    };
+  }
+
   const supabase = getSupabaseServerClient();
 
   if (!supabase) {
@@ -1017,43 +919,122 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
   }
 
   try {
-    // 1. Ensure Gateway exists
-    await supabase.from('gateways').upsert(
-      {
-        gateway_id: parsed.gatewayId,
-        name: parsed.gatewayId === 'GW-DESK-01' ? 'Command Desk USB Gateway' : `Gateway ${parsed.gatewayId}`,
-        status: 'ONLINE',
+    // 2. Gateway registration and status check
+    const { data: gateway, error: gwErr } = await supabase
+      .from('gateways')
+      .select('gateway_id, status')
+      .eq('gateway_id', parsed.gatewayId)
+      .maybeSingle();
+
+    if (gwErr) throw gwErr;
+
+    if (!gateway) {
+      return {
+        success: false,
+        statusCode: 403,
+        error: `Gateway '${parsed.gatewayId}' is not registered in system.`,
+        triggeredAlerts: [],
+      };
+    }
+
+    if (gateway.status === 'INACTIVE') {
+      return {
+        success: false,
+        statusCode: 403,
+        error: `Gateway '${parsed.gatewayId}' is deactivated / inactive.`,
+        triggeredAlerts: [],
+      };
+    }
+
+    // 3. Sensor node registration, active status, and gateway assignment check
+    const { data: node, error: nodeErr } = await supabase
+      .from('sensor_nodes')
+      .select('node_id, gateway_id, status, name, sector')
+      .eq('node_id', parsed.nodeId)
+      .maybeSingle();
+
+    if (nodeErr) throw nodeErr;
+
+    if (!node) {
+      return {
+        success: false,
+        statusCode: 403,
+        error: `Sensor node '${parsed.nodeId}' is not registered in system.`,
+        triggeredAlerts: [],
+      };
+    }
+
+    if (node.status === 'INACTIVE') {
+      return {
+        success: false,
+        statusCode: 403,
+        error: `Sensor node '${parsed.nodeId}' is deactivated / inactive.`,
+        triggeredAlerts: [],
+      };
+    }
+
+    if (node.gateway_id && node.gateway_id !== parsed.gatewayId) {
+      return {
+        success: false,
+        statusCode: 403,
+        error: `Sensor node '${parsed.nodeId}' is assigned to gateway '${node.gateway_id}', not '${parsed.gatewayId}'.`,
+        triggeredAlerts: [],
+      };
+    }
+
+    // 4. Idempotent deduplication on (node_id, packet_sequence)
+    if (parsed.packetSequence !== undefined && parsed.packetSequence !== null) {
+      const { data: existingRow } = await supabase
+        .from('telemetry')
+        .select('*')
+        .eq('node_id', parsed.nodeId)
+        .eq('packet_sequence', parsed.packetSequence)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (existingRow) {
+        // Return 200 OK duplicate ACK without storing duplicate record
+        const existingReading: TelemetryReading = {
+          id: String(existingRow.id),
+          nodeId: existingRow.node_id,
+          timestamp: existingRow.server_receive_timestamp || existingRow.created_at,
+          temperature: Number(existingRow.temperature),
+          humidity: Number(existingRow.humidity),
+          smokeAdc: Number(existingRow.smoke_adc),
+          flameDetected: Boolean(existingRow.flame_detected),
+          flameRaw: existingRow.flame_raw ?? 220,
+          rssi: Number(existingRow.rssi),
+          snr: Number(existingRow.snr),
+          batteryVoltage: parsed.batteryVoltage,
+          rawPayload: existingRow.raw_payload || parsed.rawPayload,
+          gatewayId: existingRow.gateway_id || parsed.gatewayId,
+          packetSequence: existingRow.packet_sequence ?? undefined,
+          deviceTimestampMs: existingRow.device_timestamp_ms ?? null,
+          gatewayReceivedMs: existingRow.gateway_received_ms ?? null,
+        };
+
+        return {
+          success: true,
+          statusCode: 200,
+          isDuplicate: true,
+          reading: existingReading,
+          triggeredAlerts: [],
+        };
+      }
+    }
+
+    // 5. Update gateway heartbeat & status to ONLINE
+    await supabase
+      .from('gateways')
+      .update({
         last_heartbeat: now,
+        status: 'ONLINE',
         updated_at: now,
-      },
-      { onConflict: 'gateway_id' }
-    );
+      })
+      .eq('gateway_id', parsed.gatewayId);
 
-    // 2. Determine node status based on telemetry thresholds
-    const isCritical = parsed.flameDetected || parsed.flameRaw < 100 || parsed.smokeAdc > 2000;
-    const isWarning = !isCritical && parsed.smokeAdc > 1600;
-    const computedStatus: NodeStatus = isCritical ? 'CRITICAL' : isWarning ? 'WARNING' : 'ONLINE';
-
-    // Ensure Sensor Node exists
-    await supabase.from('sensor_nodes').upsert(
-      {
-        node_id: parsed.nodeId,
-        name: parsed.nodeId === 'NODE-DEMO-01' ? 'Ridge Sensor Node 1' : parsed.nodeId === 'NODE-DEMO-02' ? 'Pine Creek Node 2' : `Sensor Node ${parsed.nodeId}`,
-        gateway_id: parsed.gatewayId,
-        latitude: parsed.nodeId === 'NODE-DEMO-01' ? 37.7510 : parsed.nodeId === 'NODE-DEMO-02' ? 37.7460 : 37.7500,
-        longitude: parsed.nodeId === 'NODE-DEMO-01' ? -119.5320 : parsed.nodeId === 'NODE-DEMO-02' ? -119.5280 : -119.5300,
-        elevation: parsed.nodeId === 'NODE-DEMO-01' ? 1850 : parsed.nodeId === 'NODE-DEMO-02' ? 1720 : 1800,
-        sector: parsed.nodeId === 'NODE-DEMO-01' ? 'Sector 4-A (North Ridge)' : parsed.nodeId === 'NODE-DEMO-02' ? 'Sector 4-B (Pine Gulch)' : `Sector ${parsed.nodeId}`,
-        status: computedStatus,
-        battery_voltage: parsed.batteryVoltage,
-        battery_percentage: parsed.batteryVoltage ? Math.min(100, Math.max(0, Math.round(((parsed.batteryVoltage - 3.2) / 1.0) * 100))) : null,
-        last_telemetry_at: now,
-        updated_at: now,
-      },
-      { onConflict: 'node_id' }
-    );
-
-    // 3. Insert into persistent telemetry table
+    // 6. Insert new telemetry row
     const { data: insertedTelemetry, error: telError } = await supabase
       .from('telemetry')
       .insert({
@@ -1067,7 +1048,9 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
         rssi: parsed.rssi,
         snr: parsed.snr,
         device_timestamp: parsed.deviceTimestamp || null,
+        device_timestamp_ms: parsed.deviceTimestampMs || null,
         gateway_receive_timestamp: parsed.gatewayReceiveTimestamp || now,
+        gateway_received_ms: parsed.gatewayReceivedMs || null,
         server_receive_timestamp: now,
         packet_sequence: parsed.packetSequence || null,
         raw_payload: parsed.rawPayload,
@@ -1081,7 +1064,27 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
       throw telError;
     }
 
-    // 4. Incident Evaluation with Debounce
+    // 7. Determine node status based on telemetry thresholds
+    const isCritical = parsed.flameDetected || parsed.flameRaw < 100 || parsed.smokeAdc > 2000;
+    const isWarning = !isCritical && parsed.smokeAdc > 1600;
+    const computedStatus: NodeStatus = isCritical ? 'CRITICAL' : isWarning ? 'WARNING' : 'ONLINE';
+
+    const nodeUpdate: Record<string, any> = {
+      status: computedStatus,
+      last_telemetry_at: now,
+      updated_at: now,
+    };
+    if (parsed.batteryVoltage !== null && parsed.batteryVoltage !== undefined) {
+      nodeUpdate.battery_voltage = parsed.batteryVoltage;
+      nodeUpdate.battery_percentage = Math.min(100, Math.max(0, Math.round(((parsed.batteryVoltage - 3.2) / 1.0) * 100)));
+    }
+
+    await supabase
+      .from('sensor_nodes')
+      .update(nodeUpdate)
+      .eq('node_id', parsed.nodeId);
+
+    // 8. Incident Evaluation with Debounce
     const triggeredAlerts: IncidentAlert[] = [];
 
     if (isCritical) {
@@ -1115,8 +1118,8 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
         triggeredAlerts.push({
           id: existingActive.id,
           nodeId: parsed.nodeId,
-          nodeName: `Sensor Node ${parsed.nodeId}`,
-          sector: `Sector ${parsed.nodeId}`,
+          nodeName: node.name || `Sensor Node ${parsed.nodeId}`,
+          sector: node.sector || `Sector ${parsed.nodeId}`,
           type: (parsed.flameDetected || parsed.flameRaw < 100) ? 'FLAME_DETECTED' : 'SMOKE_SPIKE',
           severity: 'CRITICAL',
           title: existingActive.title,
@@ -1138,8 +1141,8 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
           : `INC-SMOKE-${Date.now()}-${parsed.nodeId}`;
         const incidentTitle = isFlame ? 'OPTICAL FLAME CONFIRMED' : 'CRITICAL SMOKE DENSITY SPIKE';
         const incidentMessage = isFlame
-          ? `IR Photodiode detected active open flame at Node ${parsed.nodeId} (ADC: ${parsed.flameRaw})`
-          : `MQ-2 particulate reading ${parsed.smokeAdc} ADC exceeds critical threshold at Node ${parsed.nodeId}`;
+          ? `IR Photodiode detected active open flame at ${node.name || `Node ${parsed.nodeId}`} (ADC: ${parsed.flameRaw})`
+          : `MQ-2 particulate reading ${parsed.smokeAdc} ADC exceeds critical threshold at ${node.name || `Node ${parsed.nodeId}`}`;
 
         const { data: incidentData } = await supabase
           .from('incidents')
@@ -1163,8 +1166,8 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
           triggeredAlerts.push({
             id: incidentData.id,
             nodeId: parsed.nodeId,
-            nodeName: `Sensor Node ${parsed.nodeId}`,
-            sector: `Sector ${parsed.nodeId}`,
+            nodeName: node.name || `Sensor Node ${parsed.nodeId}`,
+            sector: node.sector || `Sector ${parsed.nodeId}`,
             type: isFlame ? 'FLAME_DETECTED' : 'SMOKE_SPIKE',
             severity: 'CRITICAL',
             title: incidentData.title,
@@ -1181,20 +1184,6 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
           });
         }
       }
-
-      await supabase
-        .from('sensor_nodes')
-        .update({ status: 'CRITICAL', last_telemetry_at: now, updated_at: now })
-        .eq('node_id', parsed.nodeId);
-    } else {
-      await supabase
-        .from('sensor_nodes')
-        .update({ 
-          status: computedStatus,
-          last_telemetry_at: now, 
-          updated_at: now 
-        })
-        .eq('node_id', parsed.nodeId);
     }
 
     const reading: TelemetryReading = {
@@ -1212,9 +1201,17 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
       rawPayload: insertedTelemetry.raw_payload || parsed.rawPayload,
       gatewayId: insertedTelemetry.gateway_id || parsed.gatewayId,
       packetSequence: insertedTelemetry.packet_sequence ?? undefined,
+      deviceTimestampMs: insertedTelemetry.device_timestamp_ms ?? null,
+      gatewayReceivedMs: insertedTelemetry.gateway_received_ms ?? null,
     };
 
-    return { reading, triggeredAlerts };
+    return {
+      success: true,
+      statusCode: 201,
+      isDuplicate: false,
+      reading,
+      triggeredAlerts,
+    };
   } catch (err) {
     console.error('Database write error, falling back to local processing:', err);
     return processInMemoryIngestion(payload);
