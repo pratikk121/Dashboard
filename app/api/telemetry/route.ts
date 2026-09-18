@@ -9,37 +9,74 @@ import { IngestionPayload } from '@/lib/types';
  */
 export async function POST(req: NextRequest) {
   try {
-    // 1. Pre-shared gateway token authentication
-    const expectedKey = process.env.GATEWAY_API_KEY || 'wfc-live-hw-token-alpha';
+    // 1. Fail-closed server authentication validation
+    const expectedKey = process.env.GATEWAY_API_KEY;
+    if (!expectedKey || expectedKey.trim() === '' || expectedKey === 'replace_with_secure_gateway_token_here' || expectedKey === 'wfc-live-hw-token-alpha') {
+      console.error('[SECURITY ALERT] GATEWAY_API_KEY is missing or configured with insecure placeholder on server. Refusing ingestion (fail-closed).');
+      return NextResponse.json(
+        { error: 'Server misconfiguration: Ingestion authentication not configured.' },
+        { status: 500 }
+      );
+    }
+
     const authHeader = req.headers.get('authorization') || '';
     const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    const apiKeyHeader = req.headers.get('x-api-key') || '';
+    const apiKeyHeader = (req.headers.get('x-api-key') || '').trim();
 
-    if (token !== expectedKey && apiKeyHeader !== expectedKey) {
+    if (!token && !apiKeyHeader) {
       return NextResponse.json(
-        { error: 'Unauthorized gateway. Invalid or missing API key.' },
+        { error: 'Unauthorized gateway: Missing API key in Authorization Bearer or x-api-key header.' },
         { status: 401 }
       );
     }
 
-    // 2. Parse request body (JSON or text)
+    if (token !== expectedKey && apiKeyHeader !== expectedKey) {
+      return NextResponse.json(
+        { error: 'Unauthorized gateway: Invalid API key.' },
+        { status: 401 }
+      );
+    }
+
+    // 2. Body size protection (Reject payloads > 64 KB)
+    const contentLength = parseInt(req.headers.get('content-length') || '0', 10);
+    if (contentLength > 65536) {
+      return NextResponse.json(
+        { error: 'Payload too large: Ingestion packet exceeds 64 KB limit.' },
+        { status: 413 }
+      );
+    }
+
+    // 3. Parse request body (JSON or text)
     let payload: IngestionPayload = {};
     const contentType = req.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
-      payload = await req.json();
+      try {
+        payload = await req.json();
+      } catch {
+        return NextResponse.json(
+          { error: 'Malformed JSON payload.' },
+          { status: 400 }
+        );
+      }
     } else {
       const text = await req.text();
+      if (text.length > 65536) {
+        return NextResponse.json(
+          { error: 'Payload too large: Ingestion packet exceeds 64 KB limit.' },
+          { status: 413 }
+        );
+      }
       payload = { rawPayload: text.trim() };
     }
 
     if (!payload.rawPayload && !payload.payload && payload.nodeId === undefined && payload.temperature === undefined) {
       return NextResponse.json(
-        { error: 'Invalid telemetry payload. Expected JSON telemetry object or raw LoRa string.' },
+        { error: 'Invalid telemetry payload: Expected JSON telemetry object or raw LoRa string.' },
         { status: 400 }
       );
     }
 
-    // 3. Persist reading with physical validation & deduplication
+    // 4. Persist reading with physical validation & deduplication
     const result = await persistTelemetryReading(payload);
 
     if (!result.success) {
@@ -49,7 +86,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 4. Duplicate ACK (HTTP 200) vs Newly Created (HTTP 201)
+    // 5. Duplicate ACK (HTTP 200) vs Newly Created (HTTP 201)
     if (result.isDuplicate) {
       return NextResponse.json(
         {
@@ -78,8 +115,9 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (error: unknown) {
-    const errMessage = error instanceof Error ? error.message : 'Unknown ingestion error';
-    return NextResponse.json({ error: errMessage }, { status: 500 });
+    // Return concise operational errors, never leak internal DB credentials or stack traces
+    console.error('Unhandled telemetry ingestion exception:', error);
+    return NextResponse.json({ error: 'Internal ingestion error occurred.' }, { status: 500 });
   }
 }
 

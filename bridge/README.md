@@ -92,7 +92,7 @@ Edit `.env` to match your local setup:
 | `SERIAL_PORT` | `COM3` (or `/dev/ttyUSB0`) | Serial port where ESP32 gateway is connected |
 | `SERIAL_BAUD` | `115200` | Gateway UART baud rate (fixed at 115200) |
 | `TELEMETRY_API_URL` | `http://localhost:3000/api/telemetry` | Next.js API endpoint URL (or LAN IP, e.g. `http://192.168.1.100:3000/api/telemetry`) |
-| `GATEWAY_API_KEY` | `wfc-live-hw-token-alpha` | Pre-shared Bearer token matching the server's `GATEWAY_API_KEY` |
+| `GATEWAY_API_KEY` | `replace_with_secure_gateway_token_here` | Pre-shared Bearer token matching the server's `GATEWAY_API_KEY` |
 | `EXPECTED_GATEWAY_ID`| `GW-DEMO-01` | Gateway identifier expected in incoming LoRa frames |
 | `HTTP_TIMEOUT` | `10.0` | Timeout in seconds for HTTP requests to the ingestion API |
 | `MAX_RETRIES` | `3` | Maximum retry attempts for transient server errors (5xx/timeouts) |

@@ -12,7 +12,7 @@ export interface ParsedLoRaPayload {
   batteryVoltage: number | null;
   rawPayload: string;
   gatewayId: string;
-  packetSequence?: number;
+  packetSequence: number;
   deviceTimestamp?: string;
   gatewayReceiveTimestamp?: string;
   deviceTimestampMs?: number | null;
@@ -21,21 +21,36 @@ export interface ParsedLoRaPayload {
   validationError?: string;
 }
 
+export interface ParseOptions {
+  /**
+   * If true, enables relaxed fallback defaults strictly for legacy isolated test mocks.
+   * Default is false (production fail-closed validation: all physical fields required).
+   */
+  allowDefaults?: boolean;
+}
+
 /**
- * Robust parser for LoRa packets received from ESP32 gateway via Python bridge.
+ * Hardened parser for LoRa packets received from ESP32 gateway via Python bridge.
  * Accepts:
  *   1. Nested gateway packets: { gateway_id, gateway_received_ms, rssi, snr, payload: { node_id, temp, hum, smoke_adc, flame_raw, sequence, ... } }
- *   2. Flat telemetry objects: { nodeId, temperature, humidity, smokeAdc, flameRaw, rssi, snr, ... }
- *   3. Raw strings (JSON or CSV "NODE_ID,temp,hum,smokeADC,flameDetected")
+ *   2. Flat telemetry objects: { nodeId, temperature, humidity, smokeAdc, flameRaw, rssi, snr, sequence, ... }
+ *   3. Raw strings (JSON or CSV "NODE_ID,temp,hum,smokeADC,flameDetected,sequence")
+ *
+ * Enforces NO SILENT FAKE DEFAULTS in production ingestion.
  */
-export function parseLoRaPayload(payload: IngestionPayload): ParsedLoRaPayload {
-  // 1. Gateway ID & metadata extraction
-  let gatewayId = String(payload.gateway_id ?? payload.gatewayId ?? 'GW-DEMO-01').trim();
-  let gatewayReceivedMs = payload.gateway_received_ms ?? payload.gatewayReceivedMs ?? null;
-  let rssi = payload.rssi !== undefined ? Number(payload.rssi) : -75.0;
-  let snr = payload.snr !== undefined ? Number(payload.snr) : 8.0;
+export function parseLoRaPayload(
+  payload: IngestionPayload,
+  options: ParseOptions = {}
+): ParsedLoRaPayload {
+  const allowDefaults = Boolean(options.allowDefaults);
 
-  // Defaults
+  // 1. Gateway ID & metadata extraction
+  let gatewayId = String(payload.gateway_id ?? payload.gatewayId ?? (allowDefaults ? 'GW-DEMO-01' : '')).trim();
+  let gatewayReceivedMs = payload.gateway_received_ms ?? payload.gatewayReceivedMs ?? null;
+  let rssiRaw = payload.rssi;
+  let snrRaw = payload.snr;
+
+  // Values extracted
   let rawNodeId: string | number | undefined;
   let temp: number | undefined;
   let hum: number | undefined;
@@ -84,8 +99,8 @@ export function parseLoRaPayload(payload: IngestionPayload): ParsedLoRaPayload {
         if (parsed.gateway_received_ms !== undefined || parsed.gatewayReceivedMs !== undefined) {
           gatewayReceivedMs = Number(parsed.gateway_received_ms ?? parsed.gatewayReceivedMs);
         }
-        if (parsed.rssi !== undefined) rssi = Number(parsed.rssi);
-        if (parsed.snr !== undefined) snr = Number(parsed.snr);
+        if (parsed.rssi !== undefined && rssiRaw === undefined) rssiRaw = Number(parsed.rssi);
+        if (parsed.snr !== undefined && snrRaw === undefined) snrRaw = Number(parsed.snr);
 
         const sub = (typeof parsed.payload === 'object' && parsed.payload !== null) ? parsed.payload : parsed;
         if (sub.node_id !== undefined || sub.nodeId !== undefined) rawNodeId = sub.node_id ?? sub.nodeId;
@@ -98,7 +113,7 @@ export function parseLoRaPayload(payload: IngestionPayload): ParsedLoRaPayload {
         if (sub.timestamp_ms !== undefined || sub.device_timestamp_ms !== undefined) timestampMs = sub.timestamp_ms ?? sub.device_timestamp_ms;
         if (sub.battery_voltage !== undefined || sub.batteryVoltage !== undefined) battery = sub.battery_voltage ?? sub.batteryVoltage;
       } catch {
-        // Fallback to CSV split
+        // Fallback
       }
     } else {
       const parts = cleaned.split(',').map((p) => p.trim());
@@ -116,67 +131,123 @@ export function parseLoRaPayload(payload: IngestionPayload): ParsedLoRaPayload {
           flame = parsedFlame === 1 ? 42 : 220;
           flameAlert = parsedFlame === 1;
         }
+        if (parts.length >= 6 && seq === undefined) {
+          const parsedSeq = parseInt(parts[5], 10);
+          if (!isNaN(parsedSeq)) seq = parsedSeq;
+        }
       }
     }
   }
 
-  // 5. Value normalization
-  let normalizedNodeId = String(rawNodeId ?? 'NODE-DEMO-01').trim();
+  // 5. Test compatibility fallback defaults (ONLY when explicitly enabled)
+  if (allowDefaults) {
+    if (!gatewayId) gatewayId = 'GW-DEMO-01';
+    if (rawNodeId === undefined) rawNodeId = 'NODE-DEMO-01';
+    if (temp === undefined) temp = 24.0;
+    if (hum === undefined) hum = 45.0;
+    if (smoke === undefined) smoke = 1385;
+    if (flame === undefined) flame = 220;
+    if (rssiRaw === undefined) rssiRaw = -75.0;
+    if (snrRaw === undefined) snrRaw = 8.0;
+    if (battery === undefined) battery = 4.0;
+    if (seq === undefined) seq = 0;
+  }
+
+  // 6. Value normalization
+  let normalizedNodeId = String(rawNodeId ?? '').trim();
   if (normalizedNodeId === '1') normalizedNodeId = 'NODE-DEMO-01';
   if (normalizedNodeId === '2') normalizedNodeId = 'NODE-DEMO-02';
 
-  const temperature = temp !== undefined ? Number(temp) : 24.0;
-  const humidity = hum !== undefined ? Number(hum) : 45.0;
-  const smokeAdc = smoke !== undefined ? Math.round(Number(smoke)) : 1385;
-  const flameRaw = flame !== undefined ? Math.round(Number(flame)) : 220;
+  const temperature = temp !== undefined ? Number(temp) : NaN;
+  const humidity = hum !== undefined ? Number(hum) : NaN;
+  const smokeAdc = smoke !== undefined ? Number(smoke) : NaN;
+  const flameRaw = flame !== undefined ? Number(flame) : NaN;
+  const rssi = rssiRaw !== undefined ? Number(rssiRaw) : NaN;
+  const snr = snrRaw !== undefined ? Number(snrRaw) : NaN;
+  const packetSequence = seq !== undefined ? Number(seq) : NaN;
+  const batteryVoltage = battery !== undefined && battery !== null ? Number(battery) : null;
+  const deviceTimestampMs = timestampMs !== undefined && timestampMs !== null ? Number(timestampMs) : null;
 
   // Optical flame threshold: flameRaw < 100 or explicit flame_alert boolean flag
-  const flameDetected = Boolean(flameAlert) || flameRaw < 100;
-  const batteryVoltage = battery !== undefined && battery !== null ? Number(battery) : 4.0;
-  const packetSequence = seq !== undefined && seq !== null ? Math.round(Number(seq)) : undefined;
-  const deviceTimestampMs = timestampMs !== undefined && timestampMs !== null ? Math.round(Number(timestampMs)) : null;
+  const flameDetected = Boolean(flameAlert) || (!isNaN(flameRaw) && flameRaw < 100);
 
-  if (!rawPayload) {
-    rawPayload = `${normalizedNodeId},${temperature.toFixed(1)},${humidity.toFixed(1)},${smokeAdc},${flameDetected ? 1 : 0}`;
+  if (!rawPayload && normalizedNodeId && !isNaN(temperature) && !isNaN(humidity) && !isNaN(smokeAdc)) {
+    rawPayload = `${normalizedNodeId},${temperature.toFixed(1)},${humidity.toFixed(1)},${Math.round(smokeAdc)},${flameDetected ? 1 : 0}`;
   }
 
-  // 6. Sensor physical boundary validation
+  // 7. Strict Physical & Metadata Validation
   let isValid = true;
   let validationError: string | undefined;
 
-  if (!normalizedNodeId || normalizedNodeId === 'undefined' || normalizedNodeId === 'null') {
+  if (!gatewayId) {
     isValid = false;
-    validationError = 'Node ID is required and cannot be empty.';
+    validationError = 'Missing required metadata: gateway_id is required.';
+  } else if (!/^[A-Za-z0-9_-]+$/.test(gatewayId)) {
+    isValid = false;
+    validationError = `Invalid gateway_id '${gatewayId}'. Must contain only alphanumeric, dash, or underscore characters.`;
+  } else if (!normalizedNodeId) {
+    isValid = false;
+    validationError = 'Missing required field: node_id is required and cannot be empty.';
   } else if (!/^[A-Za-z0-9_-]+$/.test(normalizedNodeId)) {
     isValid = false;
-    validationError = `Invalid Node ID '${normalizedNodeId}'. Must contain alphanumeric, dash, or underscore characters.`;
-  } else if (isNaN(temperature) || temperature < -50.0 || temperature > 100.0) {
+    validationError = `Invalid node_id '${normalizedNodeId}'. Must contain only alphanumeric, dash, or underscore characters.`;
+  } else if (isNaN(temperature)) {
+    isValid = false;
+    validationError = 'Missing or non-numeric required field: temperature.';
+  } else if (temperature < -50.0 || temperature > 100.0) {
     isValid = false;
     validationError = `Temperature reading ${temperature}°C is outside valid physical sensor limits (-50.0°C to 100.0°C).`;
-  } else if (isNaN(humidity) || humidity < 0.0 || humidity > 100.0) {
+  } else if (isNaN(humidity)) {
+    isValid = false;
+    validationError = 'Missing or non-numeric required field: humidity.';
+  } else if (humidity < 0.0 || humidity > 100.0) {
     isValid = false;
     validationError = `Humidity reading ${humidity}% is outside valid physical limits (0.0% to 100.0%).`;
-  } else if (isNaN(smokeAdc) || smokeAdc < 0 || smokeAdc > 4095) {
+  } else if (isNaN(smokeAdc)) {
     isValid = false;
-    validationError = `Smoke ADC reading ${smokeAdc} is outside valid 12-bit ADC range (0 to 4095).`;
-  } else if (isNaN(flameRaw) || flameRaw < 0 || flameRaw > 4095) {
+    validationError = 'Missing or non-numeric required field: smoke_adc.';
+  } else if (!Number.isInteger(smokeAdc) || smokeAdc < 0 || smokeAdc > 4095) {
     isValid = false;
-    validationError = `Flame raw reading ${flameRaw} is outside valid 12-bit ADC range (0 to 4095).`;
+    validationError = `Smoke ADC reading ${smokeAdc} is outside valid 12-bit ADC range (0 to 4095 integer).`;
+  } else if (isNaN(flameRaw)) {
+    isValid = false;
+    validationError = 'Missing or non-numeric required field: flame_raw.';
+  } else if (!Number.isInteger(flameRaw) || flameRaw < 0 || flameRaw > 4095) {
+    isValid = false;
+    validationError = `Flame raw reading ${flameRaw} is outside valid 12-bit ADC range (0 to 4095 integer).`;
+  } else if (isNaN(packetSequence)) {
+    isValid = false;
+    validationError = 'Missing required field: sequence counter is required.';
+  } else if (!Number.isInteger(packetSequence) || packetSequence < 0) {
+    isValid = false;
+    validationError = `Packet sequence (${packetSequence}) must be a non-negative integer (>= 0).`;
+  } else if (isNaN(rssi) || !Number.isFinite(rssi)) {
+    isValid = false;
+    validationError = 'Missing or non-numeric metadata: rssi is required.';
+  } else if (rssi < -150.0 || rssi > 0.0) {
+    isValid = false;
+    validationError = `LoRa RSSI (${rssi} dBm) is outside reasonable radio range (-150.0 dBm to 0.0 dBm).`;
+  } else if (isNaN(snr) || !Number.isFinite(snr)) {
+    isValid = false;
+    validationError = 'Missing or non-numeric metadata: snr is required.';
+  } else if (snr < -30.0 || snr > 30.0) {
+    isValid = false;
+    validationError = `LoRa SNR (${snr} dB) is outside reasonable radio range (-30.0 dB to +30.0 dB).`;
   }
 
   return {
     nodeId: normalizedNodeId,
-    temperature,
-    humidity,
-    smokeAdc,
+    temperature: isNaN(temperature) ? 0 : temperature,
+    humidity: isNaN(humidity) ? 0 : humidity,
+    smokeAdc: isNaN(smokeAdc) ? 0 : Math.round(smokeAdc),
     flameDetected,
-    flameRaw,
-    rssi,
-    snr,
+    flameRaw: isNaN(flameRaw) ? 0 : Math.round(flameRaw),
+    rssi: isNaN(rssi) ? -75.0 : rssi,
+    snr: isNaN(snr) ? 8.0 : snr,
     batteryVoltage,
     rawPayload,
     gatewayId,
-    packetSequence,
+    packetSequence: isNaN(packetSequence) ? 0 : packetSequence,
     deviceTimestamp: payload.deviceTimestamp,
     gatewayReceiveTimestamp: payload.gatewayReceiveTimestamp,
     deviceTimestampMs,

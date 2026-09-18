@@ -246,58 +246,57 @@ export function processIngestion(payload: IngestionPayload): {
     node.batteryPercentage = Math.min(100, Math.max(0, Math.round(((parsed.batteryVoltage - 3.2) / 1.0) * 100)));
   }
 
-  // 7. Alert & incident threshold evaluation
+  // 7. Alert & incident threshold evaluation (with debouncing)
   const triggeredAlerts: IncidentAlert[] = [];
   const isFlame = parsed.flameDetected || parsed.flameRaw < (node.thresholds?.flameAdcThreshold ?? 100);
   const isSmokeCritical = parsed.smokeAdc >= (node.thresholds?.smokeCriticalAdc ?? 2200);
   const isSmokeWarning = parsed.smokeAdc >= (node.thresholds?.smokeWarningAdc ?? 1600);
 
-  if (isFlame) {
+  if (isFlame || isSmokeCritical) {
     node.status = 'CRITICAL';
-    const alert: IncidentAlert = {
-      id: `INC-FLAME-${Date.now()}-${parsed.nodeId}`,
-      nodeId: parsed.nodeId,
-      nodeName: node.name,
-      sector: node.sector,
-      type: 'FLAME_DETECTED',
-      severity: 'CRITICAL',
-      title: 'OPTICAL FLAME CONFIRMED',
-      message: `IR Photodiode detected active open combustion at ${node.name}`,
-      triggeredAt: nowStr,
-      status: 'ACTIVE',
-      sensorSnapshot: {
+    const alertType = isFlame ? 'FLAME_DETECTED' : 'SMOKE_SPIKE';
+    const alertTitle = isFlame ? 'OPTICAL FLAME CONFIRMED' : 'CRITICAL SMOKE DENSITY SPIKE';
+    const alertMessage = isFlame
+      ? `IR Photodiode detected active open combustion at ${node.name} (ADC: ${parsed.flameRaw})`
+      : `MQ-2 particulate reading ${parsed.smokeAdc} ADC exceeds critical threshold at ${node.name}`;
+
+    const existingActive = store.alerts.find(
+      (a) => a.nodeId === parsed.nodeId && a.status === 'ACTIVE'
+    );
+
+    if (existingActive) {
+      // Debounce: update existing active incident snapshot without creating duplicate rows
+      existingActive.sensorSnapshot = {
         temperature: parsed.temperature,
         humidity: parsed.humidity,
         smokeAdc: parsed.smokeAdc,
-        flameDetected: true,
+        flameDetected: parsed.flameDetected,
         flameRaw: parsed.flameRaw,
-      },
-    };
-    triggeredAlerts.push(alert);
-    store.alerts.unshift(alert);
-  } else if (isSmokeCritical) {
-    node.status = 'CRITICAL';
-    const alert: IncidentAlert = {
-      id: `INC-SMOKE-${Date.now()}-${parsed.nodeId}`,
-      nodeId: parsed.nodeId,
-      nodeName: node.name,
-      sector: node.sector,
-      type: 'SMOKE_SPIKE',
-      severity: 'CRITICAL',
-      title: 'CRITICAL SMOKE DENSITY SPIKE',
-      message: `MQ-2 particulate reading ${parsed.smokeAdc} ADC exceeds critical threshold`,
-      triggeredAt: nowStr,
-      status: 'ACTIVE',
-      sensorSnapshot: {
-        temperature: parsed.temperature,
-        humidity: parsed.humidity,
-        smokeAdc: parsed.smokeAdc,
-        flameDetected: false,
-        flameRaw: parsed.flameRaw,
-      },
-    };
-    triggeredAlerts.push(alert);
-    store.alerts.unshift(alert);
+      };
+      triggeredAlerts.push(existingActive);
+    } else {
+      const alert: IncidentAlert = {
+        id: isFlame ? `INC-FLAME-${Date.now()}-${parsed.nodeId}` : `INC-SMOKE-${Date.now()}-${parsed.nodeId}`,
+        nodeId: parsed.nodeId,
+        nodeName: node.name,
+        sector: node.sector,
+        type: alertType,
+        severity: 'CRITICAL',
+        title: alertTitle,
+        message: alertMessage,
+        triggeredAt: nowStr,
+        status: 'ACTIVE',
+        sensorSnapshot: {
+          temperature: parsed.temperature,
+          humidity: parsed.humidity,
+          smokeAdc: parsed.smokeAdc,
+          flameDetected: isFlame,
+          flameRaw: parsed.flameRaw,
+        },
+      };
+      triggeredAlerts.push(alert);
+      store.alerts.unshift(alert);
+    }
   } else if (isSmokeWarning) {
     if (node.status !== 'CRITICAL') node.status = 'WARNING';
   } else {

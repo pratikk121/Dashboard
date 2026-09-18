@@ -225,6 +225,31 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- 6b. DATABASE INTEGRITY TRIGGER: VERIFY TELEMETRY GATEWAY ASSIGNMENT
+CREATE OR REPLACE FUNCTION fn_verify_telemetry_gateway()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_assigned_gw VARCHAR(50);
+BEGIN
+    SELECT gateway_id INTO v_assigned_gw
+    FROM sensor_nodes
+    WHERE node_id = NEW.node_id;
+
+    IF v_assigned_gw IS NOT NULL AND NEW.gateway_id IS NOT NULL AND v_assigned_gw <> NEW.gateway_id THEN
+        RAISE EXCEPTION 'Referential integrity violation: Telemetry gateway % does not match assigned gateway % for node %',
+            NEW.gateway_id, v_assigned_gw, NEW.node_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_verify_telemetry_gateway ON telemetry;
+CREATE TRIGGER trg_verify_telemetry_gateway
+BEFORE INSERT ON telemetry
+FOR EACH ROW
+EXECUTE FUNCTION fn_verify_telemetry_gateway();
+
 DROP TRIGGER IF EXISTS trg_evaluate_telemetry ON telemetry;
 CREATE TRIGGER trg_evaluate_telemetry
 AFTER INSERT ON telemetry

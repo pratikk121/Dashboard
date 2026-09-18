@@ -1212,9 +1212,14 @@ export async function persistTelemetryReading(payload: IngestionPayload): Promis
       reading,
       triggeredAlerts,
     };
-  } catch (err) {
-    console.error('Database write error, falling back to local processing:', err);
-    return processInMemoryIngestion(payload);
+  } catch (err: unknown) {
+    console.error('Database write error during telemetry persistence:', err);
+    return {
+      success: false,
+      statusCode: 500,
+      error: 'Database error persisting telemetry reading.',
+      triggeredAlerts: [],
+    };
   }
 }
 

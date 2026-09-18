@@ -78,7 +78,7 @@ def main():
     parser.add_argument("--port", default="/dev/ttyUSB0", help="Serial port (e.g. /dev/ttyUSB0 or COM3)")
     parser.add_argument("--baud", type=int, default=115200, help="Serial baud rate (default 115200)")
     parser.add_argument("--url", default="http://localhost:3000/api/telemetry", help="Target API Ingestion Endpoint")
-    parser.add_argument("--api-key", default="wfc-live-hw-token-alpha", help="Gateway Authentication Token")
+    parser.add_argument("--api-key", default="replace_with_secure_gateway_token_here", help="Gateway Authentication Token")
     args = parser.parse_args()
 
     logging.info(f"Starting Wildfire Local Hardware Bridge on {args.port} @ {args.baud} baud")

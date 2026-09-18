@@ -132,6 +132,139 @@ class TestPacketValidation(unittest.TestCase):
         self.assertFalse(is_valid)
         self.assertIn("Smoke ADC", err)
 
+    def test_missing_required_fields_rejected(self):
+        # Missing temperature
+        p1 = dict(self.valid_packet)
+        p1["payload"] = dict(self.valid_packet["payload"])
+        del p1["payload"]["temperature"]
+        is_valid, err = validate_packet(p1)
+        self.assertFalse(is_valid)
+        self.assertIn("temperature", err)
+
+        # Missing humidity
+        p2 = dict(self.valid_packet)
+        p2["payload"] = dict(self.valid_packet["payload"])
+        del p2["payload"]["humidity"]
+        is_valid, err = validate_packet(p2)
+        self.assertFalse(is_valid)
+        self.assertIn("humidity", err)
+
+        # Missing sequence
+        p3 = dict(self.valid_packet)
+        p3["payload"] = dict(self.valid_packet["payload"])
+        del p3["payload"]["sequence"]
+        is_valid, err = validate_packet(p3)
+        self.assertFalse(is_valid)
+        self.assertIn("sequence", err)
+
+    def test_sequence_must_be_non_negative_integer(self):
+        # Negative sequence
+        p1 = dict(self.valid_packet)
+        p1["payload"] = dict(self.valid_packet["payload"])
+        p1["payload"]["sequence"] = -5
+        is_valid, err = validate_packet(p1)
+        self.assertFalse(is_valid)
+        self.assertIn("negative", err)
+
+        # Float sequence
+        p2 = dict(self.valid_packet)
+        p2["payload"] = dict(self.valid_packet["payload"])
+        p2["payload"]["sequence"] = 12.34
+        is_valid, err = validate_packet(p2)
+        self.assertFalse(is_valid)
+        self.assertIn("non-integer", err)
+
+    def test_rssi_and_snr_validation(self):
+        # Missing RSSI
+        p1 = dict(self.valid_packet)
+        del p1["rssi"]
+        is_valid, err = validate_packet(p1)
+        self.assertFalse(is_valid)
+        self.assertIn("rssi", err)
+
+        # RSSI out of range (> 0 dBm)
+        p2 = dict(self.valid_packet)
+        p2["rssi"] = 10.0
+        is_valid, err = validate_packet(p2)
+        self.assertFalse(is_valid)
+        self.assertIn("RSSI", err)
+
+        # SNR out of range (> 30 dB)
+        p3 = dict(self.valid_packet)
+        p3["snr"] = 45.0
+        is_valid, err = validate_packet(p3)
+        self.assertFalse(is_valid)
+        self.assertIn("SNR", err)
+
+
+class TestStartupConfig(unittest.TestCase):
+    """Tests for validate_startup_config() security and validation guards."""
+
+    def test_valid_localhost_config(self):
+        from bridge import validate_startup_config
+        # Should succeed without raising
+        validate_startup_config(
+            port="COM3",
+            api_url="http://localhost:3000/api/telemetry",
+            api_key="valid-secret-key-123",
+            expected_gateway_id="GW-DEMO-01"
+        )
+
+    def test_valid_https_remote_config(self):
+        from bridge import validate_startup_config
+        validate_startup_config(
+            port="COM3",
+            api_url="https://api.wildfire-detection.org/api/telemetry",
+            api_key="valid-secret-key-123",
+            expected_gateway_id="GW-DEMO-01"
+        )
+
+    def test_valid_lan_http_config(self):
+        from bridge import validate_startup_config
+        validate_startup_config(
+            port="COM3",
+            api_url="http://192.168.1.100:3000/api/telemetry",
+            api_key="valid-secret-key-123",
+            expected_gateway_id="GW-DEMO-01"
+        )
+
+    def test_missing_config_raises_error(self):
+        from bridge import validate_startup_config
+        with self.assertRaises(ValueError):
+            validate_startup_config(
+                port="",
+                api_url="http://localhost:3000/api/telemetry",
+                api_key="valid-secret-key-123",
+                expected_gateway_id="GW-DEMO-01"
+            )
+
+        with self.assertRaises(ValueError):
+            validate_startup_config(
+                port="COM3",
+                api_url="http://localhost:3000/api/telemetry",
+                api_key="",
+                expected_gateway_id="GW-DEMO-01"
+            )
+
+        with self.assertRaises(ValueError):
+            validate_startup_config(
+                port="COM3",
+                api_url="http://localhost:3000/api/telemetry",
+                api_key="replace_with_secure_gateway_token_here",
+                expected_gateway_id="GW-DEMO-01"
+            )
+
+    def test_insecure_remote_http_rejected(self):
+        from bridge import validate_startup_config
+        with self.assertRaises(ValueError) as ctx:
+            validate_startup_config(
+                port="COM3",
+                api_url="http://api.wildfire-remote.org/api/telemetry",
+                api_key="valid-secret-key-123",
+                expected_gateway_id="GW-DEMO-01"
+            )
+        self.assertIn("Insecure remote endpoint", str(ctx.exception))
+
 
 class TestHttpDelivery(unittest.TestCase):
     """Tests for post_telemetry()."""
