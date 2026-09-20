@@ -105,6 +105,10 @@ CREATE POLICY "Allow public read on telemetry" ON telemetry FOR SELECT USING (tr
 DROP POLICY IF EXISTS "Allow public read on incidents" ON incidents;
 CREATE POLICY "Allow public read on incidents" ON incidents FOR SELECT USING (true);
 
+-- Allow telemetry insertion from field bridge gateways (supports both anon key and service_role key)
+DROP POLICY IF EXISTS "Allow bridge insert on telemetry" ON telemetry;
+CREATE POLICY "Allow bridge insert on telemetry" ON telemetry FOR INSERT WITH CHECK (true);
+
 -- 6. AUTOMATED DATABASE TRIGGER: INCIDENT EVALUATION (With Debounce)
 CREATE OR REPLACE FUNCTION fn_evaluate_telemetry_alert()
 RETURNS TRIGGER AS $$

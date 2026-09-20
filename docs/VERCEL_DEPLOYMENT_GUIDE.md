@@ -93,46 +93,67 @@ Before clicking Deploy, expand **Environment Variables** in Vercel and add:
 
 ---
 
-## 3. Configuring the Local Python Bridge for Vercel
+## 3. Configuring the Field Bridge for Multi-Station Field Operations
 
-Now that your dashboard is running in the cloud, update the Python bridge on your physical hardware computer:
+Now that your dashboard is running on Vercel, configure the Python bridge on each field computer or Raspberry Pi connected to an ESP32 Gateway.
 
-### Step 1: Update `bridge/.env`
-Open `bridge/.env` on your local PC connected to the ESP32 Gateway:
+### Option A: Direct to Supabase (Recommended for Multi-Station Production)
+In multi-station deployments, having field gateways write directly into Supabase PostgreSQL is optimal:
+- **No Serverless Cold Starts**: Bypasses Vercel serverless function invocations.
+- **Zero Vercel Execution Limits**: Scales to dozens of base stations simultaneously streaming packets.
+- **Instant Global UI Updates**: PostgreSQL triggers evaluate fire conditions, and Supabase Realtime pushes updates to all connected Vercel dashboards worldwide.
+
+Create or update `bridge/.env` on the field computer:
 
 ```env
 # 1. Serial Port of your physical ESP32 Gateway
-SERIAL_PORT=COM3          # Windows: COM3, COM4. Linux/Mac: /dev/ttyUSB0
+SERIAL_PORT=COM3          # Windows: COM3, COM4. Linux/Raspberry Pi: /dev/ttyUSB0
 SERIAL_BAUD=115200
-SERIAL_TIMEOUT_SECONDS=2.0
 
-# 2. Vercel Production Ingestion URL (Note: HTTPS!)
+# 2. Supabase Production Project URL & API Key
+# (From Supabase Dashboard -> Settings -> API)
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_KEY=your_supabase_anon_or_service_role_key
+
+# 3. Expected Gateway Hardware ID (Matches gateway_id on this station)
+EXPECTED_GATEWAY_ID=GW-DEMO-01
+```
+
+### Option B: Vercel API Gateway Route (`/api/telemetry`)
+If you prefer routing telemetry through the Next.js API layer hosted on Vercel:
+
+```env
+# 1. Serial Port
+SERIAL_PORT=COM3
+SERIAL_BAUD=115200
+
+# 2. Vercel Production Ingestion URL (Must be HTTPS!)
 TELEMETRY_API_URL=https://your-project.vercel.app/api/telemetry
 
-# 3. Must EXACTLY match GATEWAY_API_KEY in Vercel settings
+# 3. Must EXACTLY match GATEWAY_API_KEY set in Vercel Project Environment Variables
 GATEWAY_API_KEY=eoc-secret-prod-token-2026
 
 # 4. Gateway ID
 EXPECTED_GATEWAY_ID=GW-DEMO-01
-
-# 5. Network settings
-HTTP_TIMEOUT_SECONDS=10.0
-MAX_RETRIES=3
-RETRY_BACKOFF_SECONDS=2.0
 ```
 
-### Step 2: Run the Bridge
+### Running the Bridge
 ```powershell
 python bridge.py
 ```
 
-**Expected Bridge Console Log:**
+**Expected Bridge Console Log (Direct Supabase Mode):**
 ```text
-[INFO] Starting Devlogic Wildfire LoRa Serial Bridge...
-[INFO] Target Endpoint: https://your-project.vercel.app/api/telemetry
+[INFO] =================================================================
+[INFO] Devlogic Systems - Wildfire LoRa Hardware Bridge Started
+[INFO] Operating Mode:        SUPABASE_DIRECT
+[INFO] Serial Port:           COM3 @ 115200 baud
+[INFO] Target Database:       https://your-project.supabase.co (/rest/v1/telemetry)
+[INFO] Expected Gateway ID:   GW-DEMO-01
+[INFO] =================================================================
 [INFO] Connected to Gateway on COM3 @ 115200 baud
-[INFO] [HTTP] status=201 Created | node=NODE-DEMO-01 seq=1 rssi=-68dBm
-[INFO] [HTTP] status=201 Created | node=NODE-DEMO-01 seq=2 rssi=-67dBm
+[INFO] [SUPABASE] status=201 Created | node=NODE-DEMO-01 seq=1 rssi=-68.0dBm
+[INFO] [SUPABASE] status=201 Created | node=NODE-DEMO-01 seq=2 rssi=-67.0dBm
 ```
 
 ---

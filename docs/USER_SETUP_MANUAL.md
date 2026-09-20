@@ -250,34 +250,47 @@ APP_URL="http://localhost:3000"
 
 ## 6. Configuring & Running the Python Serial Bridge
 
-The Python bridge runs on the computer connected via USB to the Gateway ESP32. It reads LoRa packets from the USB serial port and sends them to the dashboard ingestion API (`/api/telemetry`).
+The Python bridge runs on the computer or Raspberry Pi physically connected via USB to an ESP32 Gateway. It reads LoRa packets from the USB serial port and ingests them into the system.
 
-### Step 1: Open Terminal & Install Dependencies
-1. Open a new terminal window:
-   ```powershell
-   cd "D:\Devlogic\Clients\Forest fire supprestion\bridge"
-   ```
-2. Install the required Python packages:
-   ```powershell
-   pip install -r requirements.txt
-   ```
+### Step 1: Install Dependencies
+```powershell
+cd "D:\Devlogic\Clients\Forest fire supprestion\bridge"
+pip install -r requirements.txt
+```
 
-### Step 2: Create `bridge/.env`
+### Step 2: Choose Your Ingestion Mode in `bridge/.env`
 Create a file named `.env` inside the `bridge/` directory:
 
+#### Option A: Direct to Supabase (Recommended for Multi-Station Field Operations)
+> [!TIP]
+> When multiple field stations operate across a forest reserve, Direct-to-Supabase ingestion is ideal. Each field station writes directly into Supabase PostgreSQL (`/rest/v1/telemetry`). Database triggers evaluate fire alerts, and Supabase Realtime pushes live updates to all connected dashboards simultaneously with zero server bottlenecks.
+
 ```env
-# 1. Serial COM Port of your ESP32 Gateway (Check Device Manager on Windows)
+# 1. Serial Port of your ESP32 Gateway
 SERIAL_PORT=COM3
 SERIAL_BAUD=115200
-SERIAL_TIMEOUT_SECONDS=2.0
 
-# 2. Ingestion Endpoint URL
+# 2. Supabase Cloud Ingestion
+SUPABASE_URL=https://your-project-id.supabase.co
+SUPABASE_KEY=your_supabase_anon_or_service_role_key_here
+
+# 3. Hardware Identification
+EXPECTED_GATEWAY_ID=GW-DEMO-01
+```
+
+#### Option B: Next.js API Gateway Ingestion (Local Testing)
+Use this when developing locally or proxying through Next.js:
+
+```env
+# 1. Serial Port of your ESP32 Gateway
+SERIAL_PORT=COM3
+SERIAL_BAUD=115200
+
+# 2. Next.js API Endpoint & Pre-Shared Secret
 TELEMETRY_API_URL=http://localhost:3000/api/telemetry
-
-# 3. Authentication Key (Must match GATEWAY_API_KEY in root .env.local)
 GATEWAY_API_KEY=devlogic-wildfire-secret-token-2026
 
-# 4. Gateway Hardware Identity
+# 3. Hardware Identification
 EXPECTED_GATEWAY_ID=GW-DEMO-01
 ```
 
@@ -286,13 +299,18 @@ EXPECTED_GATEWAY_ID=GW-DEMO-01
 python bridge.py
 ```
 
-**Expected Successful Output:**
+**Expected Successful Output (Direct Supabase Mode):**
 ```text
-[INFO] Starting Devlogic Wildfire LoRa Serial Bridge...
-[INFO] Target Endpoint: http://localhost:3000/api/telemetry
-[INFO] Auto-detected ESP32 Gateway on COM3 @ 115200 baud
-[INFO] [HTTP] status=201 Created | node=NODE-DEMO-01 seq=1 temp=24.5°C hum=42.0% smoke=1380
-[INFO] [HTTP] status=201 Created | node=NODE-DEMO-01 seq=2 temp=24.6°C hum=42.1% smoke=1381
+[INFO] =================================================================
+[INFO] Devlogic Systems - Wildfire LoRa Hardware Bridge Started
+[INFO] Operating Mode:        SUPABASE_DIRECT
+[INFO] Serial Port:           COM3 @ 115200 baud
+[INFO] Target Database:       https://your-project-id.supabase.co (/rest/v1/telemetry)
+[INFO] Expected Gateway ID:   GW-DEMO-01
+[INFO] =================================================================
+[INFO] Connected to Gateway on COM3 @ 115200 baud
+[INFO] [SUPABASE] status=201 Created | node=NODE-DEMO-01 seq=1 temp=24.5C smoke=1380
+[INFO] [SUPABASE] status=201 Created | node=NODE-DEMO-01 seq=2 temp=24.6C smoke=1381
 ```
 
 ---

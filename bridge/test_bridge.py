@@ -25,7 +25,15 @@ import unittest
 from unittest.mock import patch, MagicMock
 import json
 
-from bridge import parse_gateway_line, validate_packet, post_telemetry, FRAME_PREFIX
+from bridge import (
+    parse_gateway_line,
+    validate_packet,
+    post_telemetry,
+    format_supabase_row,
+    post_to_supabase,
+    validate_startup_config,
+    FRAME_PREFIX
+)
 
 
 class TestGatewayPacketParser(unittest.TestCase):
@@ -200,36 +208,53 @@ class TestPacketValidation(unittest.TestCase):
 class TestStartupConfig(unittest.TestCase):
     """Tests for validate_startup_config() security and validation guards."""
 
+    def test_valid_supabase_direct_config(self):
+        mode = validate_startup_config(
+            port="COM3",
+            supabase_url="https://abc-wildfire.supabase.co",
+            supabase_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.valid-key",
+            expected_gateway_id="GW-DEMO-01"
+        )
+        self.assertEqual(mode, "SUPABASE_DIRECT")
+
     def test_valid_localhost_config(self):
-        from bridge import validate_startup_config
-        # Should succeed without raising
-        validate_startup_config(
+        mode = validate_startup_config(
             port="COM3",
             api_url="http://localhost:3000/api/telemetry",
             api_key="valid-secret-key-123",
             expected_gateway_id="GW-DEMO-01"
         )
+        self.assertEqual(mode, "API_GATEWAY")
 
     def test_valid_https_remote_config(self):
-        from bridge import validate_startup_config
-        validate_startup_config(
+        mode = validate_startup_config(
             port="COM3",
             api_url="https://api.wildfire-detection.org/api/telemetry",
             api_key="valid-secret-key-123",
             expected_gateway_id="GW-DEMO-01"
         )
+        self.assertEqual(mode, "API_GATEWAY")
 
     def test_valid_lan_http_config(self):
-        from bridge import validate_startup_config
-        validate_startup_config(
+        mode = validate_startup_config(
             port="COM3",
             api_url="http://192.168.1.100:3000/api/telemetry",
             api_key="valid-secret-key-123",
             expected_gateway_id="GW-DEMO-01"
         )
+        self.assertEqual(mode, "API_GATEWAY")
+
+    def test_invalid_supabase_url_scheme(self):
+        with self.assertRaises(ValueError) as ctx:
+            validate_startup_config(
+                port="COM3",
+                supabase_url="ftp://abc-wildfire.supabase.co",
+                supabase_key="valid-key-here",
+                expected_gateway_id="GW-DEMO-01"
+            )
+        self.assertIn("Invalid SUPABASE_URL scheme", str(ctx.exception))
 
     def test_missing_config_raises_error(self):
-        from bridge import validate_startup_config
         with self.assertRaises(ValueError):
             validate_startup_config(
                 port="",
@@ -254,8 +279,15 @@ class TestStartupConfig(unittest.TestCase):
                 expected_gateway_id="GW-DEMO-01"
             )
 
+        # Neither Supabase nor API Gateway provided
+        with self.assertRaises(ValueError) as ctx:
+            validate_startup_config(
+                port="COM3",
+                expected_gateway_id="GW-DEMO-01"
+            )
+        self.assertIn("Missing ingestion credentials", str(ctx.exception))
+
     def test_insecure_remote_http_rejected(self):
-        from bridge import validate_startup_config
         with self.assertRaises(ValueError) as ctx:
             validate_startup_config(
                 port="COM3",
@@ -385,6 +417,144 @@ class TestHttpDelivery(unittest.TestCase):
         self.assertTrue(success)
         self.assertEqual(status, 201)
         self.assertEqual(mock_post.call_count, 3)
+
+
+class TestDirectSupabaseRowFormatting(unittest.TestCase):
+    """Tests for format_supabase_row()."""
+
+    def setUp(self):
+        self.packet = {
+            "gateway_id": "GW-DEMO-01",
+            "gateway_received_ms": 100000,
+            "rssi": -72.5,
+            "snr": 8.0,
+            "payload": {
+                "node_id": "NODE-DEMO-01",
+                "temperature": 28.5,
+                "humidity": 44.0,
+                "smoke_adc": 1390,
+                "flame_raw": 215,
+                "flame_alert": False,
+                "timestamp_ms": 99500,
+                "sequence": 10
+            }
+        }
+
+    def test_format_supabase_row_fields(self):
+        row = format_supabase_row(self.packet)
+        self.assertEqual(row["node_id"], "NODE-DEMO-01")
+        self.assertEqual(row["gateway_id"], "GW-DEMO-01")
+        self.assertEqual(row["temperature"], 28.5)
+        self.assertEqual(row["humidity"], 44.0)
+        self.assertEqual(row["smoke_adc"], 1390)
+        self.assertEqual(row["flame_raw"], 215)
+        self.assertFalse(row["flame_detected"])
+        self.assertEqual(row["rssi"], -72.5)
+        self.assertEqual(row["snr"], 8.0)
+        self.assertIsNone(row["battery_voltage"])  # Strict no-battery fabrication
+        self.assertEqual(row["packet_sequence"], 10)
+
+    def test_flame_threshold_overrides_alert(self):
+        p = dict(self.packet)
+        p["payload"] = dict(self.packet["payload"])
+        p["payload"]["flame_raw"] = 80
+        p["payload"]["flame_alert"] = False
+
+        row = format_supabase_row(p)
+        self.assertTrue(row["flame_detected"])
+        self.assertEqual(row["flame_raw"], 80)
+
+
+class TestDirectSupabaseHttpDelivery(unittest.TestCase):
+    """Tests for post_to_supabase()."""
+
+    def setUp(self):
+        self.packet = {
+            "gateway_id": "GW-DEMO-01",
+            "gateway_received_ms": 100000,
+            "rssi": -72.5,
+            "snr": 8.0,
+            "payload": {
+                "node_id": "NODE-DEMO-01",
+                "temperature": 28.5,
+                "humidity": 44.0,
+                "smoke_adc": 1390,
+                "flame_raw": 215,
+                "flame_alert": False,
+                "timestamp_ms": 99500,
+                "sequence": 10
+            }
+        }
+        self.sb_url = "https://demo-wildfire.supabase.co"
+        self.sb_key = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.anon-token"
+
+    @patch("requests.post")
+    def test_supabase_201_success(self, mock_post):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 201
+        mock_resp.text = ""
+        mock_post.return_value = mock_resp
+
+        success, status, text = post_to_supabase(
+            self.packet,
+            supabase_url=self.sb_url,
+            supabase_key=self.sb_key,
+            timeout=5.0,
+            max_retries=1
+        )
+        self.assertTrue(success)
+        self.assertEqual(status, 201)
+        self.assertEqual(mock_post.call_count, 1)
+
+        called_url, called_kwargs = mock_post.call_args
+        self.assertEqual(called_url[0], "https://demo-wildfire.supabase.co/rest/v1/telemetry")
+        headers = called_kwargs["headers"]
+        self.assertEqual(headers["apikey"], self.sb_key)
+        self.assertEqual(headers["Authorization"], f"Bearer {self.sb_key}")
+        self.assertIn("resolution=ignore-duplicates", headers.get("Prefer", ""))
+
+    @patch("requests.post")
+    def test_supabase_permanent_rejection(self, mock_post):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 401
+        mock_resp.text = "JWT expired or invalid"
+        mock_post.return_value = mock_resp
+
+        success, status, text = post_to_supabase(
+            self.packet,
+            supabase_url=self.sb_url,
+            supabase_key=self.sb_key,
+            timeout=5.0,
+            max_retries=3
+        )
+        self.assertFalse(success)
+        self.assertEqual(status, 401)
+        self.assertEqual(mock_post.call_count, 1)
+
+    @patch("time.sleep", return_value=None)
+    @patch("requests.post")
+    def test_supabase_transient_retry(self, mock_post, mock_sleep):
+        resp_502 = MagicMock()
+        resp_502.status_code = 502
+        resp_502.text = "Bad Gateway"
+
+        resp_201 = MagicMock()
+        resp_201.status_code = 201
+        resp_201.text = ""
+
+        mock_post.side_effect = [resp_502, resp_201]
+
+        success, status, text = post_to_supabase(
+            self.packet,
+            supabase_url=self.sb_url,
+            supabase_key=self.sb_key,
+            timeout=5.0,
+            max_retries=3,
+            backoff=0.01
+        )
+        self.assertTrue(success)
+        self.assertEqual(status, 201)
+        self.assertEqual(mock_post.call_count, 2)
 
 
 if __name__ == "__main__":
