@@ -62,18 +62,22 @@ export function TelemetryCharts({
     });
   }, [filteredReadings]);
 
-  // Search filtered table readings
+  // Filter table data
   const tableReadings = useMemo(() => {
-    return telemetry.filter((r) => {
-      if (selectedNodeId && selectedNodeId !== 'ALL' && r.nodeId !== selectedNodeId) return false;
-      if (!searchQuery) return true;
+    let list = telemetry;
+    if (selectedNodeId && selectedNodeId !== 'ALL') {
+      list = list.filter((r) => r.nodeId === selectedNodeId);
+    }
+    if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      return (
-        r.rawPayload?.toLowerCase().includes(q) ||
-        r.nodeId.toLowerCase().includes(q) ||
-        r.gatewayId.toLowerCase().includes(q)
+      list = list.filter(
+        (r) =>
+          r.nodeId.toLowerCase().includes(q) ||
+          (r.gatewayId && r.gatewayId.toLowerCase().includes(q)) ||
+          (r.packetSequence !== undefined && r.packetSequence.toString().includes(q))
       );
-    });
+    }
+    return list;
   }, [telemetry, selectedNodeId, searchQuery]);
 
   const handleExportCsv = () => {
@@ -87,18 +91,18 @@ export function TelemetryCharts({
   const hasData = chartData.length > 0;
 
   return (
-    <div className="space-y-4 text-slate-200">
+    <div className="space-y-4 text-slate-800 dark:text-slate-200">
       {/* Chart Filter & Controls Bar */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-md shadow-sm p-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-md shadow-sm p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-400 mr-1">Node Filter:</span>
-          <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded border border-slate-800">
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 mr-1">Node Filter:</span>
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-950 p-0.5 rounded border border-slate-300 dark:border-slate-800">
             <button
               onClick={() => setSelectedNodeId('ALL')}
               className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
                 selectedNodeId === 'ALL' || !selectedNodeId
                   ? 'bg-sky-600 text-white font-semibold shadow-xs'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               All Nodes
@@ -110,7 +114,7 @@ export function TelemetryCharts({
                 className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
                   selectedNodeId === n.id
                     ? 'bg-sky-600 text-white font-semibold shadow-xs'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {n.id}
@@ -122,7 +126,7 @@ export function TelemetryCharts({
         <div className="flex items-center gap-2">
           <button
             onClick={onRefresh}
-            className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700 transition-colors"
+            className="p-1.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs border border-slate-300 dark:border-slate-700 transition-colors"
             title="Refresh database records"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -130,17 +134,17 @@ export function TelemetryCharts({
 
           <button
             onClick={handleExportCsv}
-            className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition-colors flex items-center gap-1"
+            className="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium border border-slate-300 dark:border-slate-700 transition-colors flex items-center gap-1"
           >
-            <Download className="w-3.5 h-3.5 text-slate-400" />
+            <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
             <span>CSV</span>
           </button>
 
           <button
             onClick={handleExportJson}
-            className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition-colors flex items-center gap-1"
+            className="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium border border-slate-300 dark:border-slate-700 transition-colors flex items-center gap-1"
           >
-            <Download className="w-3.5 h-3.5 text-slate-400" />
+            <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
             <span>JSON</span>
           </button>
         </div>
@@ -149,30 +153,30 @@ export function TelemetryCharts({
       {/* Grid of Telemetry Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Chart 1: Temperature & Humidity */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-md shadow-sm p-4">
+        <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-md shadow-sm p-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-semibold text-white">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
               Temperature &amp; Humidity
             </h3>
-            <span className="text-[11px] text-slate-400 font-mono">DHT22 Digital</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">DHT22 Digital</span>
           </div>
 
           <div className="h-56 w-full flex items-center justify-center">
             {!hasData ? (
-              <div className="text-xs text-slate-500 font-mono">
+              <div className="text-xs text-slate-400 dark:text-slate-500 font-mono">
                 No telemetry available for this period.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="time" stroke="#64748b" tick={{ fontSize: 10, fill: '#94a3b8' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" className="dark:stroke-slate-800" />
+                  <XAxis dataKey="time" stroke="#64748b" tick={{ fontSize: 10, fill: '#64748b' }} />
                   <YAxis yAxisId="temp" domain={[0, 60]} stroke="#f97316" tick={{ fontSize: 10, fill: '#f97316' }} />
                   <YAxis yAxisId="hum" orientation="right" domain={[0, 100]} stroke="#38bdf8" tick={{ fontSize: 10, fill: '#38bdf8' }} />
                   <Tooltip
                     contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '4px', fontSize: '11px', color: '#f8fafc' }}
                   />
-                  <Legend wrapperStyle={{ fontSize: '11px', color: '#cbd5e1' }} />
+                  <Legend wrapperStyle={{ fontSize: '11px', color: '#64748b' }} />
                   <Line
                     yAxisId="temp"
                     type="monotone"
@@ -198,25 +202,25 @@ export function TelemetryCharts({
         </div>
 
         {/* Chart 2: MQ-2 Smoke ADC */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-md shadow-sm p-4">
+        <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-md shadow-sm p-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-semibold text-white">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
               MQ-2 Smoke Density (ADC)
             </h3>
-            <span className="text-[11px] text-slate-400 font-mono">Clean ~1380 • Critical &gt;2200</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">Clean ~1380 • Critical &gt;2200</span>
           </div>
 
           <div className="h-56 w-full flex items-center justify-center">
             {!hasData ? (
-              <div className="text-xs text-slate-500 font-mono">
+              <div className="text-xs text-slate-400 dark:text-slate-500 font-mono">
                 No telemetry available for this period.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="time" stroke="#64748b" tick={{ fontSize: 10, fill: '#94a3b8' }} />
-                  <YAxis domain={[1200, 3000]} stroke="#94a3b8" tick={{ fontSize: 10, fill: '#94a3b8' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" className="dark:stroke-slate-800" />
+                  <XAxis dataKey="time" stroke="#64748b" tick={{ fontSize: 10, fill: '#64748b' }} />
+                  <YAxis domain={[1200, 3000]} stroke="#64748b" tick={{ fontSize: 10, fill: '#64748b' }} />
                   <Tooltip
                     contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '4px', fontSize: '11px', color: '#f8fafc' }}
                   />
@@ -237,25 +241,25 @@ export function TelemetryCharts({
         </div>
 
         {/* Chart 3: Optical Flame Raw */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-md shadow-sm p-4">
+        <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-md shadow-sm p-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-semibold text-white">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
               IR Photodiode Optical Flame (ADC Raw)
             </h3>
-            <span className="text-[11px] text-slate-400 font-mono">Combustion: &lt; 100 ADC</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">Combustion: &lt; 100 ADC</span>
           </div>
 
           <div className="h-56 w-full flex items-center justify-center">
             {!hasData ? (
-              <div className="text-xs text-slate-500 font-mono">
+              <div className="text-xs text-slate-400 dark:text-slate-500 font-mono">
                 No telemetry available for this period.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="time" stroke="#64748b" tick={{ fontSize: 10, fill: '#94a3b8' }} />
-                  <YAxis domain={[0, 260]} stroke="#94a3b8" tick={{ fontSize: 10, fill: '#94a3b8' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" className="dark:stroke-slate-800" />
+                  <XAxis dataKey="time" stroke="#64748b" tick={{ fontSize: 10, fill: '#64748b' }} />
+                  <YAxis domain={[0, 260]} stroke="#64748b" tick={{ fontSize: 10, fill: '#64748b' }} />
                   <Tooltip
                     contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '4px', fontSize: '11px', color: '#f8fafc' }}
                   />
@@ -275,30 +279,30 @@ export function TelemetryCharts({
         </div>
 
         {/* Chart 4: LoRa RF Signal */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-md shadow-sm p-4">
+        <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-md shadow-sm p-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-semibold text-white">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
               LoRa 433 MHz RF Signal (RSSI &amp; SNR)
             </h3>
-            <span className="text-[11px] text-slate-400 font-mono">SX1278 Link</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">SX1278 Link</span>
           </div>
 
           <div className="h-56 w-full flex items-center justify-center">
             {!hasData ? (
-              <div className="text-xs text-slate-500 font-mono">
+              <div className="text-xs text-slate-400 dark:text-slate-500 font-mono">
                 No telemetry available for this period.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="time" stroke="#64748b" tick={{ fontSize: 10, fill: '#94a3b8' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" className="dark:stroke-slate-800" />
+                  <XAxis dataKey="time" stroke="#64748b" tick={{ fontSize: 10, fill: '#64748b' }} />
                   <YAxis yAxisId="rssi" domain={[-120, -30]} stroke="#10b981" tick={{ fontSize: 10, fill: '#10b981' }} />
                   <YAxis yAxisId="snr" orientation="right" domain={[-20, 20]} stroke="#38bdf8" tick={{ fontSize: 10, fill: '#38bdf8' }} />
                   <Tooltip
                     contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '4px', fontSize: '11px', color: '#f8fafc' }}
                   />
-                  <Legend wrapperStyle={{ fontSize: '11px', color: '#cbd5e1' }} />
+                  <Legend wrapperStyle={{ fontSize: '11px', color: '#64748b' }} />
                   <Line
                     yAxisId="rssi"
                     type="monotone"
@@ -325,13 +329,13 @@ export function TelemetryCharts({
       </div>
 
       {/* Authoritative Telemetry Ingestion Log Table */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-md shadow-sm p-4 space-y-3">
+      <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-md shadow-sm p-4 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs font-semibold text-white">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
               Telemetry Ingestion Log ({tableReadings.length} Packets)
             </h3>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Authoritative records persisted in Supabase PostgreSQL
             </p>
           </div>
@@ -343,7 +347,7 @@ export function TelemetryCharts({
               placeholder="Filter sequence, node, gateway..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded pl-8 pr-3 py-1 text-xs text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded pl-8 pr-3 py-1 text-xs text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
             />
           </div>
         </div>
@@ -351,7 +355,7 @@ export function TelemetryCharts({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400 bg-slate-950">
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-950">
                 <th className="py-2 px-3 font-semibold">TIMESTAMP</th>
                 <th className="py-2 px-3 font-semibold">NODE</th>
                 <th className="py-2 px-3 font-semibold">GATEWAY</th>
@@ -363,10 +367,10 @@ export function TelemetryCharts({
                 <th className="py-2 px-3 font-semibold">SIGNAL</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono text-slate-700 dark:text-slate-200">
               {tableReadings.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-500 font-sans">
+                  <td colSpan={9} className="py-8 text-center text-slate-400 dark:text-slate-500 font-sans">
                     No telemetry records logged.
                   </td>
                 </tr>
@@ -374,21 +378,21 @@ export function TelemetryCharts({
                 tableReadings.slice(0, 30).map((r, idx) => (
                   <tr
                     key={r.id || idx}
-                    className="hover:bg-slate-800/40 transition-colors"
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                   >
-                    <td className="py-2 px-3 text-slate-400 whitespace-nowrap font-sans">
+                    <td className="py-2 px-3 text-slate-500 dark:text-slate-400 whitespace-nowrap font-sans">
                       {new Date(r.timestamp).toLocaleTimeString()}
                     </td>
-                    <td className="py-2 px-3 font-semibold text-sky-400">{r.nodeId}</td>
-                    <td className="py-2 px-3 text-slate-400">{r.gatewayId}</td>
-                    <td className="py-2 px-3 text-slate-300">
+                    <td className="py-2 px-3 font-semibold text-sky-700 dark:text-sky-400">{r.nodeId}</td>
+                    <td className="py-2 px-3 text-slate-600 dark:text-slate-400">{r.gatewayId}</td>
+                    <td className="py-2 px-3 text-slate-700 dark:text-slate-300">
                       {r.packetSequence !== undefined ? `#${r.packetSequence}` : '-'}
                     </td>
-                    <td className="py-2 px-3 text-slate-200">{r.temperature.toFixed(1)} °C</td>
-                    <td className="py-2 px-3 text-slate-200">{r.humidity.toFixed(1)} %</td>
-                    <td className="py-2 px-3 text-slate-200">{r.smokeAdc}</td>
-                    <td className="py-2 px-3 text-slate-200">{r.flameRaw}</td>
-                    <td className="py-2 px-3 text-slate-400">
+                    <td className="py-2 px-3 text-slate-800 dark:text-slate-200">{r.temperature.toFixed(1)} °C</td>
+                    <td className="py-2 px-3 text-slate-800 dark:text-slate-200">{r.humidity.toFixed(1)} %</td>
+                    <td className="py-2 px-3 text-slate-800 dark:text-slate-200">{r.smokeAdc}</td>
+                    <td className="py-2 px-3 text-slate-800 dark:text-slate-200">{r.flameRaw}</td>
+                    <td className="py-2 px-3 text-slate-600 dark:text-slate-400">
                       {r.rssi.toFixed(0)} dBm / {r.snr.toFixed(1)} dB
                     </td>
                   </tr>

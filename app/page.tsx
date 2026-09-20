@@ -60,7 +60,7 @@ export default function WildfireCommandCenterPage() {
   const isSystemView = activeTab === 'system' || activeTab === 'devices';
 
   return (
-    <div className="h-[100dvh] min-h-[100dvh] w-screen overflow-hidden bg-[#090d16] text-slate-100 flex flex-col font-sans select-auto">
+    <div className="h-[100dvh] min-h-[100dvh] w-screen overflow-hidden bg-slate-100 dark:bg-[#090d16] text-slate-900 dark:text-slate-100 flex flex-col font-sans select-auto">
       {/* 1. Command Header */}
       <Header
         activeTab={isOperationsView ? 'operations' : isTelemetryView ? 'telemetry' : 'system'}
@@ -75,8 +75,8 @@ export default function WildfireCommandCenterPage() {
 
       {/* 2. Main Workstation Area */}
       {isLoading && nodes.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-xs text-slate-400 font-medium font-mono">
-          <div className="inline-block animate-spin rounded-full h-5 w-5 border-b-2 border-sky-400 mb-2" />
+        <div className="flex-1 flex flex-col items-center justify-center text-xs text-slate-600 dark:text-slate-400 font-medium font-mono">
+          <div className="inline-block animate-spin rounded-full h-5 w-5 border-b-2 border-sky-500 mb-2" />
           <div>INITIALIZING OPERATIONS CENTER &amp; CONNECTING TO TELEMETRY STREAM...</div>
         </div>
       ) : (
@@ -95,19 +95,20 @@ export default function WildfireCommandCenterPage() {
               getNodeHealth={getNodeHealth}
               getGatewayHealth={getGatewayHealth}
               onRefresh={refreshAll}
+              theme={theme}
             />
           )}
 
           {/* VIEW 2: TELEMETRY (Deep historical charts, search & export) */}
           {isTelemetryView && (
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 select-auto bg-[#090d16]">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 select-auto bg-slate-100 dark:bg-[#090d16]">
               <div className="max-w-7xl mx-auto space-y-4">
-                <div className="bg-slate-900/90 border border-slate-800 rounded p-3.5 shadow-sm flex items-center justify-between">
+                <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded p-3.5 shadow-sm flex items-center justify-between">
                   <div>
-                    <h2 className="text-sm font-bold text-white tracking-tight uppercase">
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight uppercase">
                       Telemetry Stream &amp; Environmental Analytics
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                       Multi-sensor time-series graphs, RF link quality distribution, and persistent Supabase ingestion records.
                     </p>
                   </div>
@@ -126,16 +127,16 @@ export default function WildfireCommandCenterPage() {
 
           {/* VIEW 3: SYSTEM (Fleet provisioning, hardware specs, pinouts, database DDL) */}
           {isSystemView && (
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 select-auto bg-[#090d16]">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 select-auto bg-slate-100 dark:bg-[#090d16]">
               <div className="max-w-7xl mx-auto space-y-4">
                 {/* System Sub-Navigation */}
-                <div className="bg-slate-900/90 border border-slate-800 rounded p-1.5 flex flex-wrap items-center gap-1 shadow-sm">
+                <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded p-1.5 flex flex-wrap items-center gap-1 shadow-sm">
                   <button
                     onClick={() => setSystemSubTab('devices')}
                     className={`px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
                       systemSubTab === 'devices'
                         ? 'bg-sky-600 text-white font-semibold shadow-xs'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
                     <Server className="w-3.5 h-3.5" />
@@ -147,7 +148,7 @@ export default function WildfireCommandCenterPage() {
                     className={`px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
                       systemSubTab === 'hardware'
                         ? 'bg-sky-600 text-white font-semibold shadow-xs'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
                     <Cpu className="w-3.5 h-3.5" />
@@ -159,7 +160,7 @@ export default function WildfireCommandCenterPage() {
                     className={`px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
                       systemSubTab === 'schema'
                         ? 'bg-sky-600 text-white font-semibold shadow-xs'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
                     <HardDrive className="w-3.5 h-3.5" />

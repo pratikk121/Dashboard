@@ -69,7 +69,11 @@
   outline: none;
 }
 
-/* Leaflet Dark Popup Styles */
+[data-theme="light"] .leaflet-container {
+  background-color: #e2e8f0;
+}
+
+/* Leaflet Dark & Light Popup Styles */
 .leaflet-popup-content-wrapper {
   background: #0f172a !important;
   color: #f8fafc !important;
@@ -96,6 +100,26 @@
 
 .leaflet-container a.leaflet-popup-close-button:hover {
   color: #f8fafc !important;
+}
+
+[data-theme="light"] .leaflet-popup-content-wrapper {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15) !important;
+}
+
+[data-theme="light"] .leaflet-popup-tip {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+[data-theme="light"] .leaflet-container a.leaflet-popup-close-button {
+  color: #64748b !important;
+}
+
+[data-theme="light"] .leaflet-container a.leaflet-popup-close-button:hover {
+  color: #0f172a !important;
 }
 
 /* Enforce tabular digits across all sensor readouts to eliminate horizontal jitter */
@@ -135,4 +159,11 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #475569;
+}
+
+[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }

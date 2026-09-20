@@ -24,87 +24,77 @@ async function run() {
   });
 
   try {
-    // -------------------------------------------------------------
-    // 1. Desktop Viewport (1440x900) - Primary Topo (Day Ops)
-    // -------------------------------------------------------------
-    console.log("1. Capturing Desktop 1440x900 - Topo Basemap...");
-    const desktopPage = await browser.newPage();
-    await desktopPage.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
     
-    await desktopPage.goto("http://localhost:3000", { waitUntil: "networkidle2", timeout: 20000 });
-    await new Promise((r) => setTimeout(r, 3000));
+    console.log("Navigating to http://localhost:3000...");
+    await page.goto("http://localhost:3000", { waitUntil: "domcontentloaded", timeout: 25000 });
+    await new Promise((r) => setTimeout(r, 4000));
 
-    // Explicitly click Topo button to capture Topo basemap
-    await desktopPage.evaluate(() => {
-      const btns = Array.from(document.querySelectorAll('button'));
-      const topo = btns.find(b => b.textContent && b.textContent.includes('Topo'));
-      if (topo) topo.click();
+    // -------------------------------------------------------------
+    // 1. Dark Mode (Night Ops) Default
+    // -------------------------------------------------------------
+    console.log("1. Capturing Desktop 1440x900 - Night Ops (Dark Mode)...");
+    const darkFile = path.join(outDir, "desktop_1440_night_mode.png");
+    await page.screenshot({ path: darkFile, fullPage: false });
+    console.log("Saved:", darkFile);
+
+    // -------------------------------------------------------------
+    // 2. Light Mode (Day Mode)
+    // -------------------------------------------------------------
+    console.log("2. Switching to Day Mode (Light Theme)...");
+    await page.evaluate(() => {
+      const dayBtn = document.querySelector('button[aria-label="Switch to Day Mode"]');
+      if (dayBtn) dayBtn.click();
     });
-    await new Promise((r) => setTimeout(r, 3500));
+    await new Promise((r) => setTimeout(r, 4000));
 
-    const desktopFile = path.join(outDir, "desktop_1440_topo.png");
-    await desktopPage.screenshot({ path: desktopFile, fullPage: false });
-    console.log("Saved:", desktopFile);
+    const lightFile = path.join(outDir, "desktop_1440_day_mode.png");
+    await page.screenshot({ path: lightFile, fullPage: false });
+    console.log("Saved:", lightFile);
 
     // -------------------------------------------------------------
-    // 2. Desktop Viewport - Satellite Imagery Layer
+    // 3. Day Mode - Satellite Layer
     // -------------------------------------------------------------
-    console.log("2. Switching to Satellite Imagery Layer...");
-    await desktopPage.evaluate(() => {
+    console.log("3. Switching to Satellite Imagery Layer in Day Mode...");
+    await page.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('button'));
       const sat = btns.find(b => b.textContent && b.textContent.includes('Satellite'));
       if (sat) sat.click();
     });
-    await new Promise((r) => setTimeout(r, 3500));
+    await new Promise((r) => setTimeout(r, 4000));
     const satFile = path.join(outDir, "desktop_1440_satellite.png");
-    await desktopPage.screenshot({ path: satFile, fullPage: false });
+    await page.screenshot({ path: satFile, fullPage: false });
     console.log("Saved:", satFile);
 
-    // -------------------------------------------------------------
-    // 3. Desktop Viewport - Night Ops Mode (Dark Theme + Dark Canvas)
-    // -------------------------------------------------------------
-    console.log("3. Switching to Night Ops (Dark Mode)...");
-    await desktopPage.evaluate(() => {
-      // Switch header theme to Night Mode
-      const nightThemeBtn = document.querySelector('button[aria-label="Switch to Night Mode"]');
-      if (nightThemeBtn) nightThemeBtn.click();
-
-      // Switch map basemap to Night Ops
-      const btns = Array.from(document.querySelectorAll('button'));
-      const nightMapBtn = btns.find(b => b.textContent && b.textContent.includes('Night Ops'));
-      if (nightMapBtn) nightMapBtn.click();
-    });
-    await new Promise((r) => setTimeout(r, 3500));
-    const nightFile = path.join(outDir, "desktop_1440_night_ops.png");
-    await desktopPage.screenshot({ path: nightFile, fullPage: false });
-    console.log("Saved:", nightFile);
-    await desktopPage.close();
+    await page.close();
 
     // -------------------------------------------------------------
-    // 4. Mobile Viewport (390x844) - GIS Map View
+    // 4. Mobile Viewport (390x844) - Light Mode
     // -------------------------------------------------------------
-    console.log("4. Capturing Mobile 390x844 - GIS Map View...");
+    console.log("4. Capturing Mobile 390x844 in Day Mode...");
     const mobilePage = await browser.newPage();
     await mobilePage.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     
-    await mobilePage.goto("http://localhost:3000", { waitUntil: "networkidle2", timeout: 20000 });
-    await new Promise((r) => setTimeout(r, 3500));
+    await mobilePage.goto("http://localhost:3000", { waitUntil: "domcontentloaded", timeout: 25000 });
+    await new Promise((r) => setTimeout(r, 4000));
 
-    const mobileMapFile = path.join(outDir, "mobile_390_map.png");
-    await mobilePage.screenshot({ path: mobileMapFile, fullPage: false });
-    console.log("Saved:", mobileMapFile);
+    // Switch mobile to Day Mode
+    await mobilePage.evaluate(() => {
+      const dayBtn = document.querySelector('button[aria-label="Switch to Day Mode"]');
+      if (dayBtn) dayBtn.click();
+    });
+    await new Promise((r) => setTimeout(r, 2000));
 
-    // -------------------------------------------------------------
-    // 5. Mobile Viewport - Incidents & Node Rail Pane
-    // -------------------------------------------------------------
-    console.log("5. Switching to Mobile Incidents & Node Pane...");
+    // Switch to Mobile Incidents & Node Pane
     await mobilePage.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('button'));
       const railBtn = btns.find(b => b.textContent && b.textContent.includes('Incidents'));
       if (railBtn) railBtn.click();
     });
     await new Promise((r) => setTimeout(r, 2000));
-    const mobileRailFile = path.join(outDir, "mobile_390_incidents_node.png");
+
+    const mobileRailFile = path.join(outDir, "mobile_390_day_mode_telemetry.png");
     await mobilePage.screenshot({ path: mobileRailFile, fullPage: false });
     console.log("Saved:", mobileRailFile);
     await mobilePage.close();

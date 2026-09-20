@@ -149,7 +149,7 @@ export function parseLoRaPayload(
     if (flame === undefined) flame = 220;
     if (rssiRaw === undefined) rssiRaw = -75.0;
     if (snrRaw === undefined) snrRaw = 8.0;
-    if (battery === undefined) battery = 4.0;
+    if (battery === undefined) battery = null;
     if (seq === undefined) seq = 0;
   }
 

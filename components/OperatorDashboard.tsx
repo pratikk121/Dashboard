@@ -15,7 +15,7 @@ const OperatorMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-full h-full min-h-[300px] bg-[#090d16] flex items-center justify-center text-xs text-slate-400 font-medium font-mono">
+      <div className="w-full h-full min-h-[300px] bg-slate-100 dark:bg-[#090d16] flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 font-medium font-mono">
         INITIALIZING GIS MAP SUBSYSTEM...
       </div>
     ),
@@ -34,6 +34,7 @@ interface OperatorDashboardProps {
   getNodeHealth: (node: EdgeNode) => { state: DeviceHealthState; label: string; elapsedSeconds: number | null };
   getGatewayHealth: (gw: GatewayWithNodes) => { state: DeviceHealthState; label: string; elapsedSeconds: number | null };
   onRefresh: () => void;
+  theme?: 'light' | 'dark';
 }
 
 export function OperatorDashboard({
@@ -48,6 +49,7 @@ export function OperatorDashboard({
   getNodeHealth,
   getGatewayHealth,
   onRefresh,
+  theme = 'dark',
 }: OperatorDashboardProps) {
   // Mobile / Tablet pane switcher (<1024px)
   const [mobilePane, setMobilePane] = useState<'map' | 'rail'>('map');
@@ -63,7 +65,7 @@ export function OperatorDashboard({
   const activeAlerts = alerts.filter((a) => a.status === 'ACTIVE');
 
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden bg-[#090d16]">
+    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden bg-slate-100 dark:bg-[#090d16]">
       {/* Mobile / Tablet Segment Switcher (<1024px only) */}
       <div className="lg:hidden h-8 bg-slate-900 text-slate-200 flex items-center justify-between px-3 shrink-0 text-xs border-b border-slate-800">
         <div className="flex items-center gap-2">
@@ -106,11 +108,12 @@ export function OperatorDashboard({
             alerts={alerts}
             selectedNodeId={selectedNodeId}
             onSelectNode={setSelectedNodeId}
+            theme={theme}
           />
         </div>
 
         {/* Right: Operational Incident Rail & Selected Node Inspector (32% on desktop) */}
-        <div className={`lg:w-[32%] lg:min-w-[340px] lg:max-w-[420px] h-full flex flex-col border-t lg:border-t-0 lg:border-l border-slate-800 bg-[#0c121e] min-h-0 overflow-hidden ${
+        <div className={`lg:w-[32%] lg:min-w-[340px] lg:max-w-[420px] h-full flex flex-col border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c121e] min-h-0 overflow-hidden ${
           mobilePane === 'map' ? 'hidden lg:flex' : 'flex'
         }`}>
           {/* Top of rail: Incident Triage */}

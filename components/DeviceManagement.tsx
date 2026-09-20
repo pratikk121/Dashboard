@@ -827,11 +827,8 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                                   <span className="text-slate-700 font-mono">{node.elevationMeters}m</span>
                                 </div>
                                 <div className="flex items-center justify-between">
-                                  <span className="text-slate-500">Battery:</span>
-                                  <span className="text-slate-800 font-mono">
-                                    {node.batteryPercentage !== null ? `${node.batteryPercentage}%` : 'N/A'}
-                                    {node.batteryVoltage !== null ? ` (${node.batteryVoltage.toFixed(2)}V)` : ''}
-                                  </span>
+                                  <span className="text-slate-500">Power Supply:</span>
+                                  <span className="text-slate-800 font-mono text-[11px]">Continuous Bus (5V)</span>
                                 </div>
                                 <div className="flex items-center justify-between">
                                   <span className="text-slate-500">Last Telemetry:</span>
@@ -988,7 +985,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                   <th className="py-2.5 px-4 font-semibold">Sector</th>
                   <th className="py-2.5 px-4 font-semibold">Coordinates</th>
                   <th className="py-2.5 px-4 font-semibold">Elevation</th>
-                  <th className="py-2.5 px-4 font-semibold">Battery</th>
+                  <th className="py-2.5 px-4 font-semibold">Power Rail</th>
                   <th className="py-2.5 px-4 font-semibold">Last Seen</th>
                   <th className="py-2.5 px-4 font-semibold">Status</th>
                   <th className="py-2.5 px-4 font-semibold text-right">Actions</th>
@@ -1011,11 +1008,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                       <td className="py-3 px-4 text-slate-600 font-mono">{n.latitude.toFixed(4)}, {n.longitude.toFixed(4)}</td>
                       <td className="py-3 px-4 text-slate-600 font-mono">{n.elevationMeters}m</td>
                       <td className="py-3 px-4">
-                        {n.batteryPercentage !== null ? (
-                          <span className="text-emerald-700 font-mono font-medium">{n.batteryPercentage}%</span>
-                        ) : (
-                          <span className="text-slate-400">N/A</span>
-                        )}
+                        <span className="text-slate-600 font-mono text-[11px]">5V DC Bus</span>
                       </td>
                       <td className="py-3 px-4 text-slate-600 font-mono text-[11px]">
                         {n.lastTelemetryAt ? new Date(n.lastTelemetryAt).toLocaleTimeString() : 'Never seen'}
@@ -1380,7 +1373,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
               <div className="p-2.5 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-start gap-2">
                 <Info className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
                 <span>
-                  Telemetry status, battery voltage, and transmission timestamp will remain pending until first live telemetry arrives from this hardware ID.
+                  Telemetry status, sensor metrics, and transmission timestamp will remain pending until first live telemetry arrives from this hardware ID.
                 </span>
               </div>
 

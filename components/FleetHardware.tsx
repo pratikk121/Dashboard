@@ -285,11 +285,8 @@ export function FleetHardware({
                         <div>Sector: <strong className="text-slate-800 font-normal">{n.sector}</strong></div>
                         <div className="font-mono text-[11px]">GW: {n.gatewayId || 'None'}</div>
                         <div className="flex items-center gap-1">
-                          <BatteryCharging className="w-3.5 h-3.5 text-slate-400" />
-                          <span className="font-mono">
-                            {n.batteryPercentage !== null ? `${n.batteryPercentage}%` : 'N/A'}
-                            {n.batteryVoltage !== null ? ` (${n.batteryVoltage.toFixed(2)}V)` : ''}
-                          </span>
+                          <Zap className="w-3.5 h-3.5 text-amber-500" />
+                          <span className="font-mono text-[11px] text-slate-600">5V DC Bus</span>
                         </div>
                         <div className="flex items-center gap-1">
                           <Sun className="w-3.5 h-3.5 text-amber-500" />

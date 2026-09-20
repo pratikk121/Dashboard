@@ -13,6 +13,7 @@ interface OperatorMapProps {
   alerts: IncidentAlert[];
   selectedNodeId: string;
   onSelectNode: (nodeId: string) => void;
+  theme?: 'light' | 'dark';
 }
 
 export type BasemapMode = 'dark' | 'topo' | 'satellite';
@@ -24,6 +25,7 @@ export function OperatorMap({
   alerts,
   selectedNodeId,
   onSelectNode,
+  theme = 'dark',
 }: OperatorMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
@@ -34,7 +36,7 @@ export function OperatorMap({
   const prevSelectedNodeIdRef = useRef<string | null>(null);
 
   const [isMapReady, setIsMapReady] = useState<boolean>(false);
-  const [activeLayer, setActiveLayer] = useState<BasemapMode>('dark');
+  const [activeLayer, setActiveLayer] = useState<BasemapMode>(theme === 'light' ? 'topo' : 'dark');
   const [cursorCoords, setCursorCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [currentZoom, setCurrentZoom] = useState<number>(13);
   const [isLegendExpanded, setIsLegendExpanded] = useState<boolean>(true);
@@ -55,7 +57,7 @@ export function OperatorMap({
   const satelliteAttribution =
     'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, USDA, USGS, AeroGRID, IGN, and the GIS User Community';
 
-  // 1. Initialize Leaflet Map on Mount (Dark-First default)
+  // 1. Initialize Leaflet Map on Mount
   useEffect(() => {
     if (typeof window === 'undefined' || !mapContainerRef.current) return;
     let isCancelled = false;
@@ -84,9 +86,9 @@ export function OperatorMap({
       // Bottom-left scale bar (metric)
       L.control.scale({ position: 'bottomleft', metric: true, imperial: false }).addTo(map);
 
-      // Default Dark Tactical Canvas
-      const initialUrl = darkTileUrl;
-      const initialAttribution = darkAttribution;
+      // Default Basemap based on initial activeLayer
+      const initialUrl = activeLayer === 'topo' ? topoTileUrl : activeLayer === 'satellite' ? satelliteTileUrl : darkTileUrl;
+      const initialAttribution = activeLayer === 'topo' ? topoAttribution : activeLayer === 'satellite' ? satelliteAttribution : darkAttribution;
 
       const tileLayer = L.tileLayer(initialUrl, {
         maxZoom: 19,
@@ -149,7 +151,7 @@ export function OperatorMap({
         mapInstanceRef.current = null;
       }
     };
-  }, [darkTileUrl, darkAttribution]);
+  }, [darkTileUrl, darkAttribution, topoTileUrl, topoAttribution, satelliteTileUrl, satelliteAttribution, activeLayer]);
 
   // 2. Handle Layer Switching (Dark Canvas / Topo / Satellite)
   const switchLayer = useCallback(async (layerType: BasemapMode) => {
@@ -185,6 +187,16 @@ export function OperatorMap({
     map.invalidateSize();
     setActiveLayer(layerType);
   }, [activeLayer, satelliteTileUrl, satelliteAttribution, darkTileUrl, darkAttribution, topoTileUrl, topoAttribution]);
+
+  // Sync Basemap with Day/Night theme toggles if user hasn't selected Satellite
+  useEffect(() => {
+    if (!theme) return;
+    if (theme === 'light' && activeLayer === 'dark') {
+      switchLayer('topo');
+    } else if (theme === 'dark' && activeLayer === 'topo') {
+      switchLayer('dark');
+    }
+  }, [theme, switchLayer, activeLayer]);
 
   // 3. Render and update markers without resetting map viewport
   useEffect(() => {
@@ -239,7 +251,6 @@ export function OperatorMap({
         allCoordinates.push([lat, lng]);
 
         const isOnline = gw.status === 'ONLINE';
-        const gwShortId = gw.gateway_id.replace(/^GW-/, '');
 
         const gwIcon = L.divIcon({
           className: 'custom-gw-marker',
@@ -292,17 +303,17 @@ export function OperatorMap({
 
         const marker = L.marker([lat, lng], { icon: gwIcon });
         marker.bindPopup(`
-          <div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 11px; color: #f8fafc; min-width: 220px; line-height: 1.45;">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 5px; margin-bottom: 6px;">
-              <span style="font-weight: 700; font-family: monospace; font-size: 12px; color: #38bdf8;">${gw.gateway_id}</span>
+          <div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 11px; min-width: 220px; line-height: 1.45;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(100, 116, 139, 0.3); padding-bottom: 5px; margin-bottom: 6px;">
+              <span style="font-weight: 700; font-family: monospace; font-size: 12px; color: #0284c7;">${gw.gateway_id}</span>
               <span style="background: ${isOnline ? '#065f46' : '#7f1d1d'}; color: ${isOnline ? '#34d399' : '#f87171'}; border: 1px solid ${isOnline ? '#059669' : '#b91c1c'}; padding: 1px 6px; border-radius: 3px; font-size: 9px; font-weight: 700;">
                 ${gw.status}
               </span>
             </div>
-            <div><strong style="color: #94a3b8;">Station:</strong> ${gw.name}</div>
-            <div><strong style="color: #94a3b8;">Location:</strong> ${gw.location || 'Command Base'}</div>
-            <div><strong style="color: #94a3b8;">Heartbeat:</strong> ${gw.last_heartbeat ? new Date(gw.last_heartbeat).toLocaleTimeString() : 'N/A'}</div>
-            <div style="font-family: monospace; font-size: 10px; color: #64748b; margin-top: 5px; border-top: 1px dashed #334155; padding-top: 4px;">
+            <div><strong>Station:</strong> ${gw.name}</div>
+            <div><strong>Location:</strong> ${gw.location || 'Command Base'}</div>
+            <div><strong>Heartbeat:</strong> ${gw.last_heartbeat ? new Date(gw.last_heartbeat).toLocaleTimeString() : 'N/A'}</div>
+            <div style="font-family: monospace; font-size: 10px; opacity: 0.7; margin-top: 5px; border-top: 1px dashed rgba(100, 116, 139, 0.3); padding-top: 4px;">
               GPS: ${rawLat.toFixed(5)}°, ${rawLng.toFixed(5)}°
             </div>
           </div>
@@ -434,7 +445,7 @@ export function OperatorMap({
 
         const marker = L.marker([lat, lng], { icon: nodeIcon });
 
-        // Build authentic popup text (strictly real data)
+        // Build authentic popup text (strictly real data — zero battery fields)
         const tempStr = latest && Number.isFinite(latest.temperature) ? `${latest.temperature.toFixed(1)} °C` : '—';
         const humStr = latest && Number.isFinite(latest.humidity) ? `${latest.humidity.toFixed(1)} %` : '—';
         const smokeStr = latest && latest.smokeAdc !== undefined ? `${latest.smokeAdc} ADC` : '—';
@@ -442,29 +453,27 @@ export function OperatorMap({
         const rssiStr = latest && Number.isFinite(latest.rssi) ? `${latest.rssi.toFixed(0)} dBm` : '—';
         const snrStr = latest && Number.isFinite(latest.snr) ? `${latest.snr.toFixed(1)} dB` : '—';
         const seqStr = latest?.packetSequence !== undefined ? `#${latest.packetSequence}` : '—';
-        const batteryStr = node.batteryVoltage ? `${node.batteryVoltage.toFixed(2)}V (${node.batteryPercentage ?? '-'}%)` : '—';
         const lastRecv = latest ? new Date(latest.timestamp).toLocaleTimeString() : (node.lastTelemetryAt ? new Date(node.lastTelemetryAt).toLocaleTimeString() : 'Never');
 
         marker.bindPopup(`
-          <div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 11px; color: #f8fafc; min-width: 230px; line-height: 1.45;">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 5px; margin-bottom: 6px;">
-              <span style="font-weight: 700; font-family: monospace; font-size: 12px; color: #38bdf8;">${node.id}</span>
+          <div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 11px; min-width: 230px; line-height: 1.45;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(100, 116, 139, 0.3); padding-bottom: 5px; margin-bottom: 6px;">
+              <span style="font-weight: 700; font-family: monospace; font-size: 12px; color: #0284c7;">${node.id}</span>
               <span style="background: ${bgColor}; color: #ffffff; padding: 1px 6px; border-radius: 3px; font-size: 9px; font-weight: 700;">
                 ${statusText}
               </span>
             </div>
-            <div><strong style="color: #94a3b8;">Station:</strong> ${node.name}</div>
-            <div><strong style="color: #94a3b8;">Sector:</strong> ${node.sector} (${node.elevationMeters}m elev)</div>
-            <div><strong style="color: #94a3b8;">Gateway:</strong> <span style="font-family: monospace;">${node.gatewayId || 'None'}</span></div>
-            <div style="border-top: 1px solid #1e293b; margin-top: 6px; padding-top: 6px; font-family: ui-monospace, monospace; font-size: 10px;">
-              <div>Temp / Humidity: <strong style="color: #f8fafc;">${tempStr}</strong> / <strong style="color: #f8fafc;">${humStr}</strong></div>
-              <div>Smoke: <strong style="color: #f8fafc;">${smokeStr}</strong></div>
-              <div style="color: ${latest?.flameDetected ? '#f87171' : '#34d399'}; font-weight: 700;">Flame: ${flameStr}</div>
-              <div>LoRa Link: <strong style="color: #f8fafc;">${rssiStr}</strong> (SNR: ${snrStr})</div>
-              <div>Packet: <strong style="color: #f8fafc;">${seqStr}</strong> | Recv: ${lastRecv}</div>
-              <div>Battery: <strong style="color: #f8fafc;">${batteryStr}</strong></div>
+            <div><strong>Station:</strong> ${node.name}</div>
+            <div><strong>Sector:</strong> ${node.sector} (${node.elevationMeters}m elev)</div>
+            <div><strong>Gateway:</strong> <span style="font-family: monospace;">${node.gatewayId || 'None'}</span></div>
+            <div style="border-top: 1px solid rgba(100, 116, 139, 0.25); margin-top: 6px; padding-top: 6px; font-family: ui-monospace, monospace; font-size: 10px;">
+              <div>Temp / Humidity: <strong>${tempStr}</strong> / <strong>${humStr}</strong></div>
+              <div>Smoke: <strong>${smokeStr}</strong></div>
+              <div style="color: ${latest?.flameDetected ? '#ef4444' : '#10b981'}; font-weight: 700;">Flame: ${flameStr}</div>
+              <div>LoRa Link: <strong>${rssiStr}</strong> (SNR: ${snrStr})</div>
+              <div>Packet: <strong>${seqStr}</strong> | Recv: ${lastRecv}</div>
             </div>
-            <div style="font-family: monospace; font-size: 9px; color: #64748b; margin-top: 5px; border-top: 1px dashed #334155; padding-top: 4px;">
+            <div style="font-family: monospace; font-size: 9px; opacity: 0.7; margin-top: 5px; border-top: 1px dashed rgba(100, 116, 139, 0.3); padding-top: 4px;">
               GPS: ${rawLat.toFixed(5)}°, ${rawLng.toFixed(5)}°
             </div>
           </div>
@@ -578,7 +587,7 @@ export function OperatorMap({
   };
 
   return (
-    <div className="relative w-full h-full min-h-[300px] bg-[#090d16] overflow-hidden select-none">
+    <div className="relative w-full h-full min-h-[300px] bg-slate-200 dark:bg-[#090d16] overflow-hidden select-none">
       {/* Map DOM Canvas */}
       <div
         ref={mapContainerRef}
@@ -586,18 +595,18 @@ export function OperatorMap({
         style={{ width: '100%', height: '100%' }}
       />
 
-      {/* Top Left: 3-Way Tactical Basemap Switcher (Dark Glass HUD) */}
-      <div className="absolute top-3 left-3 z-10 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-md p-0.5 flex items-center gap-0.5 text-xs font-medium shadow-lg">
+      {/* Top Left: 3-Way Tactical Basemap Switcher (Adaptive Day/Night Glass HUD) */}
+      <div className="absolute top-3 left-3 z-10 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 rounded-md p-0.5 flex items-center gap-0.5 text-xs font-medium shadow-md">
         <button
           onClick={() => switchLayer('dark')}
           className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 ${
             activeLayer === 'dark'
-              ? 'bg-slate-800 text-sky-300 font-semibold shadow-xs border border-sky-500/30'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+              ? 'bg-slate-200 dark:bg-slate-800 text-sky-700 dark:text-sky-300 font-semibold shadow-xs border border-sky-500/30'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50'
           }`}
-          title="Dark Tactical Canvas (Standard EOC)"
+          title="Dark Tactical Canvas (Night Operations)"
         >
-          <Moon className="w-3.5 h-3.5 text-sky-400" />
+          <Moon className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
           <span>Night Ops</span>
         </button>
 
@@ -605,12 +614,12 @@ export function OperatorMap({
           onClick={() => switchLayer('topo')}
           className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 ${
             activeLayer === 'topo'
-              ? 'bg-slate-800 text-amber-300 font-semibold shadow-xs border border-amber-500/30'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+              ? 'bg-slate-200 dark:bg-slate-800 text-amber-700 dark:text-amber-300 font-semibold shadow-xs border border-amber-500/30'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50'
           }`}
           title="Esri World Topographic Map"
         >
-          <MapIcon className="w-3.5 h-3.5 text-amber-400" />
+          <MapIcon className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
           <span>Topo</span>
         </button>
 
@@ -618,22 +627,22 @@ export function OperatorMap({
           onClick={() => switchLayer('satellite')}
           className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 ${
             activeLayer === 'satellite'
-              ? 'bg-slate-800 text-emerald-300 font-semibold shadow-xs border border-emerald-500/30'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+              ? 'bg-slate-200 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 font-semibold shadow-xs border border-emerald-500/30'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50'
           }`}
           title="High-Resolution Satellite Imagery"
         >
-          <Globe className="w-3.5 h-3.5 text-emerald-400" />
+          <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           <span>Satellite</span>
         </button>
       </div>
 
       {/* Top Right: Zoom & Center Fleet Controls */}
       <div className="absolute top-3 right-3 z-10 flex flex-col gap-1.5">
-        <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-md flex flex-col overflow-hidden text-slate-300 shadow-lg">
+        <div className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 rounded-md flex flex-col overflow-hidden text-slate-700 dark:text-slate-300 shadow-md">
           <button
             onClick={handleZoomIn}
-            className="p-2 hover:bg-slate-800 border-b border-slate-700/80 text-slate-200 transition-colors"
+            className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 border-b border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 transition-colors"
             title="Zoom In"
             aria-label="Zoom in"
           >
@@ -641,7 +650,7 @@ export function OperatorMap({
           </button>
           <button
             onClick={handleZoomOut}
-            className="p-2 hover:bg-slate-800 text-slate-200 transition-colors"
+            className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors"
             title="Zoom Out"
             aria-label="Zoom out"
           >
@@ -651,75 +660,75 @@ export function OperatorMap({
 
         <button
           onClick={handleCenterFleet}
-          className="p-2 rounded-md bg-slate-900/90 backdrop-blur-md border border-slate-700/80 text-slate-200 hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-lg"
+          className="p-2 rounded-md bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-md"
           title="Center map on all fleet hardware"
           aria-label="Fit all fleet devices"
         >
-          <Crosshair className="w-4 h-4 text-sky-400" />
+          <Crosshair className="w-4 h-4 text-sky-600 dark:text-sky-400" />
         </button>
       </div>
 
-      {/* Bottom Left: Tactical GIS Map Legend (Collapsible HUD) */}
-      <div className="absolute bottom-3 left-3 z-10 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-md text-[11px] text-slate-200 shadow-lg overflow-hidden transition-all">
+      {/* Bottom Left: Tactical GIS Map Legend (Collapsible Day/Night HUD) */}
+      <div className="absolute bottom-3 left-3 z-10 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 rounded-md text-[11px] text-slate-800 dark:text-slate-200 shadow-md overflow-hidden transition-all">
         <div 
           onClick={() => setIsLegendExpanded(!isLegendExpanded)}
-          className="px-2.5 py-1.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-800/60 select-none"
+          className="px-2.5 py-1.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/60 select-none"
         >
-          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            <Layers className="w-3 h-3 text-sky-400" />
+          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            <Layers className="w-3 h-3 text-sky-500 dark:text-sky-400" />
             <span>Map Legend</span>
           </div>
           {isLegendExpanded ? (
-            <ChevronDown className="w-3 h-3 text-slate-500" />
+            <ChevronDown className="w-3 h-3 text-slate-400 dark:text-slate-500" />
           ) : (
-            <ChevronUp className="w-3 h-3 text-slate-500" />
+            <ChevronUp className="w-3 h-3 text-slate-400 dark:text-slate-500" />
           )}
         </div>
 
         {isLegendExpanded && (
-          <div className="px-3 pb-2.5 pt-1 space-y-1.5 border-t border-slate-800">
+          <div className="px-3 pb-2.5 pt-1 space-y-1.5 border-t border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block shadow-xs shadow-emerald-500/50" />
-              <span className="text-slate-300">Online (Reporting)</span>
+              <span className="text-slate-700 dark:text-slate-300">Online (Reporting)</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block shadow-xs shadow-amber-500/50" />
-              <span className="text-slate-300">Warning / Stale Link</span>
+              <span className="text-slate-700 dark:text-slate-300">Warning / Stale Link</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block animate-pulse shadow-xs shadow-red-500/50" />
-              <span className="font-semibold text-red-400">Active Fire Alert</span>
+              <span className="font-semibold text-red-600 dark:text-red-400">Active Fire Alert</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block" />
-              <span className="text-slate-400">Standby / Awaiting</span>
+              <span className="w-2.5 h-2.5 rounded-full bg-slate-400 dark:bg-slate-500 inline-block" />
+              <span className="text-slate-600 dark:text-slate-400">Standby / Awaiting</span>
             </div>
-            <div className="flex items-center gap-2 pt-1 border-t border-slate-800">
+            <div className="flex items-center gap-2 pt-1 border-t border-slate-200 dark:border-slate-800">
               <span className="w-2.5 h-2.5 rounded-xs bg-slate-900 border border-sky-400 inline-block" />
-              <span className="text-sky-300 font-medium">LoRa Base Gateway</span>
+              <span className="text-sky-700 dark:text-sky-300 font-medium">LoRa Base Gateway</span>
             </div>
           </div>
         )}
       </div>
 
       {/* Bottom Center: Real-time Cursor Coordinates & Zoom Meter */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 hidden md:flex items-center gap-3 bg-slate-950/90 backdrop-blur-md text-slate-300 border border-slate-800 px-3.5 py-1 rounded-full font-mono text-[11px] shadow-lg">
+      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 hidden md:flex items-center gap-3 bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-slate-300 border border-slate-700 dark:border-slate-800 px-3.5 py-1 rounded-full font-mono text-[11px] shadow-lg">
         <div className="flex items-center gap-1">
-          <span className="text-slate-500">LAT</span>
+          <span className="text-slate-400 dark:text-slate-500">LAT</span>
           <span className="text-white font-medium tabular-nums">
             {cursorCoords ? cursorCoords.lat.toFixed(5) : '37.75000'}°
           </span>
         </div>
-        <span className="text-slate-700">|</span>
+        <span className="text-slate-600 dark:text-slate-700">|</span>
         <div className="flex items-center gap-1">
-          <span className="text-slate-500">LON</span>
+          <span className="text-slate-400 dark:text-slate-500">LON</span>
           <span className="text-white font-medium tabular-nums">
             {cursorCoords ? cursorCoords.lng.toFixed(5) : '-119.53000'}°
           </span>
         </div>
-        <span className="text-slate-700">|</span>
+        <span className="text-slate-600 dark:text-slate-700">|</span>
         <div className="flex items-center gap-1">
-          <span className="text-slate-500">ZOOM</span>
+          <span className="text-slate-400 dark:text-slate-500">ZOOM</span>
           <span className="text-sky-400 font-semibold tabular-nums">{currentZoom}</span>
         </div>
       </div>

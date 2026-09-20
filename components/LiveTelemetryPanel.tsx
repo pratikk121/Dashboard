@@ -80,7 +80,7 @@ export function LiveTelemetryPanel({
   const getStatusBadge = () => {
     if (isCritical) {
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-red-950/80 text-red-300 border border-red-600 flex items-center gap-1 shadow-xs">
+        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-red-100 dark:bg-red-950/80 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-600 flex items-center gap-1 shadow-xs">
           <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
           Active Fire
         </span>
@@ -88,45 +88,45 @@ export function LiveTelemetryPanel({
     }
     if (isRegisteredStandby) {
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-medium uppercase bg-slate-800/80 text-slate-400 border border-slate-700">
+        <span className="px-2 py-0.5 rounded text-[10px] font-medium uppercase bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700">
           Standby
         </span>
       );
     }
     if (health?.state === 'ACTIVE') {
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-emerald-950/80 text-emerald-300 border border-emerald-600/70 flex items-center gap-1 shadow-xs">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+        <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-600/70 flex items-center gap-1 shadow-xs">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
           Online
         </span>
       );
     }
     if (health?.state === 'STALE') {
       return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-amber-950/80 text-amber-300 border border-amber-600 flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+        <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-600 flex items-center gap-1">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
           Stale Link
         </span>
       );
     }
     return (
-      <span className="px-2 py-0.5 rounded text-[10px] font-medium uppercase bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1">
-        <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
+      <span className="px-2 py-0.5 rounded text-[10px] font-medium uppercase bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700 flex items-center gap-1">
+        <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500" />
         Link Lost
       </span>
     );
   };
 
   return (
-    <div className="flex-1 flex flex-col p-3 overflow-y-auto space-y-3 select-auto text-xs text-slate-200 bg-[#0c121e]">
+    <div className="flex-1 flex flex-col p-3 overflow-y-auto space-y-3 select-auto text-xs text-slate-800 dark:text-slate-200 bg-white dark:bg-[#0c121e]">
       {/* Node Quick-Selector & Identity Header */}
-      <div className="space-y-2 pb-2.5 border-b border-slate-800">
+      <div className="space-y-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Node Telemetry Inspector
           </span>
           {/* Quick Node Pills */}
-          <div className="flex items-center gap-1 bg-slate-900/90 border border-slate-800 p-0.5 rounded">
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-0.5 rounded">
             {nodes.map((n) => {
               const isSel = n.id === selectedNode?.id;
               const nHealth = getNodeHealth(n);
@@ -140,16 +140,16 @@ export function LiveTelemetryPanel({
                   className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors flex items-center gap-1 ${
                     isSel
                       ? 'bg-sky-600 text-white font-bold shadow-xs'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800'
                   }`}
                   title={`${n.name} (${n.id})`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    nCrit ? 'bg-red-400 animate-pulse' :
-                    !n.lastTelemetryAt ? 'bg-slate-500' :
-                    nHealth.state === 'ACTIVE' ? 'bg-emerald-400' :
-                    nHealth.state === 'STALE' ? 'bg-amber-400' :
-                    'bg-slate-600'
+                    nCrit ? 'bg-red-500 animate-pulse' :
+                    !n.lastTelemetryAt ? 'bg-slate-400 dark:bg-slate-500' :
+                    nHealth.state === 'ACTIVE' ? 'bg-emerald-500' :
+                    nHealth.state === 'STALE' ? 'bg-amber-500' :
+                    'bg-slate-400 dark:bg-slate-600'
                   }`} />
                   <span>{shortId}</span>
                 </button>
@@ -162,17 +162,17 @@ export function LiveTelemetryPanel({
           <div className="flex items-start justify-between gap-2 pt-0.5">
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-sm text-white">
+                <span className="font-semibold text-sm text-slate-900 dark:text-white">
                   {selectedNode.name}
                 </span>
-                <span className="font-mono text-xs text-sky-400 font-medium">
+                <span className="font-mono text-xs text-sky-600 dark:text-sky-400 font-medium">
                   ({selectedNode.id})
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
-                <span>Sector: <strong className="text-slate-200 font-medium">{selectedNode.sector}</strong></span>
-                <span className="text-slate-600">•</span>
-                <span>Gateway: <strong className="font-mono text-slate-200 font-medium">{selectedNode.gatewayId || 'None'}</strong></span>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
+                <span>Sector: <strong className="text-slate-800 dark:text-slate-200 font-medium">{selectedNode.sector}</strong></span>
+                <span className="text-slate-300 dark:text-slate-600">•</span>
+                <span>Gateway: <strong className="font-mono text-slate-800 dark:text-slate-200 font-medium">{selectedNode.gatewayId || 'None'}</strong></span>
               </div>
             </div>
             <div>{getStatusBadge()}</div>
@@ -182,13 +182,13 @@ export function LiveTelemetryPanel({
 
       {/* Primary Telemetry Presentation */}
       {isRegisteredStandby ? (
-        <div className="p-3 rounded bg-slate-900/60 border border-slate-800 text-slate-300 text-xs space-y-1.5">
-          <div className="font-medium text-slate-200 flex items-center gap-1.5">
-            <Radio className="w-3.5 h-3.5 text-sky-400" />
+        <div className="p-3 rounded bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-xs space-y-1.5">
+          <div className="font-medium text-slate-900 dark:text-slate-200 flex items-center gap-1.5">
+            <Radio className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
             <span>Hardware Provisioned • Awaiting Field Telemetry</span>
           </div>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
-            Node <span className="font-mono text-slate-200 font-medium">{selectedNode?.id}</span> is registered to Base Gateway <span className="font-mono text-slate-200">{selectedNode?.gatewayId}</span> in <span className="text-slate-200">{selectedNode?.sector}</span>. Live sensor metrics will populate upon LoRa packet ingestion.
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+            Node <span className="font-mono text-slate-900 dark:text-slate-200 font-medium">{selectedNode?.id}</span> is registered to Base Gateway <span className="font-mono text-slate-900 dark:text-slate-200">{selectedNode?.gatewayId}</span> in <span className="text-slate-900 dark:text-slate-200">{selectedNode?.sector}</span>. Live sensor metrics will populate upon LoRa packet ingestion.
           </p>
         </div>
       ) : (
@@ -196,37 +196,37 @@ export function LiveTelemetryPanel({
           {/* Tactical 2x2 Sensor Metric Cards with Real Threshold Gauges */}
           <div className="grid grid-cols-2 gap-2">
             {/* 1. Temperature Gauge */}
-            <div className={`p-2.5 rounded bg-slate-900/80 border transition-colors ${
-              isTempCritical ? 'border-red-600/80 bg-red-950/20' :
-              isTempWarning ? 'border-amber-600/70 bg-amber-950/20' :
-              'border-slate-800'
+            <div className={`p-2.5 rounded bg-slate-50 dark:bg-slate-900/80 border transition-colors ${
+              isTempCritical ? 'border-red-500 dark:border-red-600/80 bg-red-50 dark:bg-red-950/20' :
+              isTempWarning ? 'border-amber-500 dark:border-amber-600/70 bg-amber-50 dark:bg-amber-950/20' :
+              'border-slate-200 dark:border-slate-800'
             }`}>
-              <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+              <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 mb-1">
                 <span className="flex items-center gap-1 font-semibold uppercase tracking-wider">
-                  <Thermometer className="w-3.5 h-3.5 text-amber-400" />
+                  <Thermometer className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
                   Temperature
                 </span>
                 <span className="font-mono text-[9px] text-slate-500">DHT22</span>
               </div>
               <div className="flex items-baseline justify-between">
                 <span className={`text-xl font-bold font-mono tabular-nums ${
-                  isTempCritical ? 'text-red-400' :
-                  isTempWarning ? 'text-amber-400' :
-                  'text-white'
+                  isTempCritical ? 'text-red-600 dark:text-red-400' :
+                  isTempWarning ? 'text-amber-600 dark:text-amber-400' :
+                  'text-slate-900 dark:text-white'
                 }`}>
                   {tempStr}
                 </span>
                 {isTempCritical && (
-                  <span className="text-[9px] font-bold text-red-400 uppercase">Critical</span>
+                  <span className="text-[9px] font-bold text-red-600 dark:text-red-400 uppercase">Critical</span>
                 )}
                 {isTempWarning && (
-                  <span className="text-[9px] font-semibold text-amber-400 uppercase">High</span>
+                  <span className="text-[9px] font-semibold text-amber-600 dark:text-amber-400 uppercase">High</span>
                 )}
               </div>
               {/* Range bar (0 to 60°C) with logic thresholds */}
               {tempVal !== null && (
                 <div className="mt-2">
-                  <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden flex">
+                  <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex">
                     <div 
                       className={`h-full transition-all duration-300 ${
                         isTempCritical ? 'bg-red-500' : isTempWarning ? 'bg-amber-500' : 'bg-emerald-500'
@@ -236,36 +236,36 @@ export function LiveTelemetryPanel({
                   </div>
                   <div className="flex justify-between text-[8px] font-mono text-slate-500 mt-1">
                     <span>0°C</span>
-                    <span className="text-amber-500/80">Warn 45°</span>
-                    <span className="text-red-500/80">Crit 55°</span>
+                    <span className="text-amber-600 dark:text-amber-500/80">Warn 45°</span>
+                    <span className="text-red-600 dark:text-red-500/80">Crit 55°</span>
                   </div>
                 </div>
               )}
             </div>
 
             {/* 2. Humidity Gauge */}
-            <div className={`p-2.5 rounded bg-slate-900/80 border transition-colors ${
-              isLowHumidityRisk ? 'border-amber-600/70 bg-amber-950/20' : 'border-slate-800'
+            <div className={`p-2.5 rounded bg-slate-50 dark:bg-slate-900/80 border transition-colors ${
+              isLowHumidityRisk ? 'border-amber-500 dark:border-amber-600/70 bg-amber-50 dark:bg-amber-950/20' : 'border-slate-200 dark:border-slate-800'
             }`}>
-              <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+              <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 mb-1">
                 <span className="flex items-center gap-1 font-semibold uppercase tracking-wider">
-                  <Droplets className="w-3.5 h-3.5 text-sky-400" />
+                  <Droplets className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
                   Humidity
                 </span>
                 <span className="font-mono text-[9px] text-slate-500">RH %</span>
               </div>
               <div className="flex items-baseline justify-between">
-                <span className="text-xl font-bold font-mono text-white tabular-nums">
+                <span className="text-xl font-bold font-mono text-slate-900 dark:text-white tabular-nums">
                   {humStr}
                 </span>
                 {isLowHumidityRisk && (
-                  <span className="text-[9px] font-semibold text-amber-400 uppercase">Dry Fuel</span>
+                  <span className="text-[9px] font-semibold text-amber-600 dark:text-amber-400 uppercase">Dry Fuel</span>
                 )}
               </div>
               {/* Range bar (0 to 100%) */}
               {humVal !== null && (
                 <div className="mt-2">
-                  <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+                  <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div 
                       className={`h-full transition-all duration-300 ${
                         isLowHumidityRisk ? 'bg-amber-500' : 'bg-sky-500'
@@ -274,7 +274,7 @@ export function LiveTelemetryPanel({
                     />
                   </div>
                   <div className="flex justify-between text-[8px] font-mono text-slate-500 mt-1">
-                    <span className="text-amber-500/80">&lt;25% Dry</span>
+                    <span className="text-amber-600 dark:text-amber-500/80">&lt;25% Dry</span>
                     <span>100%</span>
                   </div>
                 </div>
@@ -282,37 +282,37 @@ export function LiveTelemetryPanel({
             </div>
 
             {/* 3. MQ-2 Smoke Density Gauge */}
-            <div className={`p-2.5 rounded bg-slate-900/80 border transition-colors ${
-              isSmokeCritical ? 'border-red-600/80 bg-red-950/20' :
-              isSmokeWarning ? 'border-amber-600/70 bg-amber-950/20' :
-              'border-slate-800'
+            <div className={`p-2.5 rounded bg-slate-50 dark:bg-slate-900/80 border transition-colors ${
+              isSmokeCritical ? 'border-red-500 dark:border-red-600/80 bg-red-50 dark:bg-red-950/20' :
+              isSmokeWarning ? 'border-amber-500 dark:border-amber-600/70 bg-amber-50 dark:bg-amber-950/20' :
+              'border-slate-200 dark:border-slate-800'
             }`}>
-              <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+              <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 mb-1">
                 <span className="flex items-center gap-1 font-semibold uppercase tracking-wider">
-                  <Wind className="w-3.5 h-3.5 text-amber-400" />
+                  <Wind className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
                   Smoke ADC
                 </span>
                 <span className="font-mono text-[9px] text-slate-500">MQ-2</span>
               </div>
               <div className="flex items-baseline justify-between">
                 <span className={`text-xl font-bold font-mono tabular-nums ${
-                  isSmokeCritical ? 'text-red-400' :
-                  isSmokeWarning ? 'text-amber-400' :
-                  'text-white'
+                  isSmokeCritical ? 'text-red-600 dark:text-red-400' :
+                  isSmokeWarning ? 'text-amber-600 dark:text-amber-400' :
+                  'text-slate-900 dark:text-white'
                 }`}>
                   {smokeStr}
                 </span>
                 {isSmokeCritical && (
-                  <span className="text-[9px] font-bold text-red-400 uppercase">Smoke Alert</span>
+                  <span className="text-[9px] font-bold text-red-600 dark:text-red-400 uppercase">Smoke Alert</span>
                 )}
                 {isSmokeWarning && (
-                  <span className="text-[9px] font-semibold text-amber-400 uppercase">Elevated</span>
+                  <span className="text-[9px] font-semibold text-amber-600 dark:text-amber-400 uppercase">Elevated</span>
                 )}
               </div>
               {/* Range bar (1000 to 3000 ADC) */}
               {smokeVal !== null && (
                 <div className="mt-2">
-                  <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+                  <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div 
                       className={`h-full transition-all duration-300 ${
                         isSmokeCritical ? 'bg-red-500' : isSmokeWarning ? 'bg-amber-500' : 'bg-emerald-500'
@@ -322,18 +322,18 @@ export function LiveTelemetryPanel({
                   </div>
                   <div className="flex justify-between text-[8px] font-mono text-slate-500 mt-1">
                     <span>Base ~1380</span>
-                    <span className="text-amber-500/80">Warn 1600</span>
-                    <span className="text-red-500/80">Crit 2200</span>
+                    <span className="text-amber-600 dark:text-amber-500/80">Warn 1600</span>
+                    <span className="text-red-600 dark:text-red-500/80">Crit 2200</span>
                   </div>
                 </div>
               )}
             </div>
 
             {/* 4. Optical Flame Photodiode */}
-            <div className={`p-2.5 rounded bg-slate-900/80 border transition-colors ${
-              flameDetected ? 'border-red-600/90 bg-red-950/30' : 'border-slate-800'
+            <div className={`p-2.5 rounded bg-slate-50 dark:bg-slate-900/80 border transition-colors ${
+              flameDetected ? 'border-red-500 dark:border-red-600/90 bg-red-50 dark:bg-red-950/30' : 'border-slate-200 dark:border-slate-800'
             }`}>
-              <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+              <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 mb-1">
                 <span className="flex items-center gap-1 font-semibold uppercase tracking-wider">
                   <Flame className={`w-3.5 h-3.5 ${flameDetected ? 'text-red-500 animate-pulse' : 'text-slate-400'}`} />
                   Flame Sensor
@@ -342,12 +342,12 @@ export function LiveTelemetryPanel({
               </div>
               <div className="flex items-baseline justify-between">
                 <span className={`text-base font-bold font-mono tracking-tight tabular-nums ${
-                  flameDetected ? 'text-red-400 font-black' : 'text-emerald-400'
+                  flameDetected ? 'text-red-600 dark:text-red-400 font-black' : 'text-emerald-600 dark:text-emerald-400'
                 }`}>
                   {flameDetected ? '🔥 FLAME DETECTED' : 'CLEAR'}
                 </span>
               </div>
-              <div className="mt-2 text-[9px] font-mono text-slate-400 flex items-center justify-between">
+              <div className="mt-2 text-[9px] font-mono text-slate-500 dark:text-slate-400 flex items-center justify-between">
                 <span>Reading: {hasFlame ? `${latest.flameRaw} ADC` : '—'}</span>
                 <span className="text-slate-500">&lt;100 ADC = Fire</span>
               </div>
@@ -357,69 +357,65 @@ export function LiveTelemetryPanel({
       )}
 
       {/* Secondary Hardware & RF Diagnostics (Strictly authentic) */}
-      <div className="border border-slate-800 rounded bg-slate-900/80 divide-y divide-slate-800/80 text-xs">
+      <div className="border border-slate-200 dark:border-slate-800 rounded bg-slate-50 dark:bg-slate-900/80 divide-y divide-slate-200 dark:divide-slate-800/80 text-xs">
         {/* LoRa RF Link Quality */}
-        <div className="p-2 flex items-center justify-between text-slate-300">
-          <span className="flex items-center gap-1.5 text-slate-400">
-            <Signal className="w-3.5 h-3.5 text-sky-400" />
+        <div className="p-2 flex items-center justify-between text-slate-700 dark:text-slate-300">
+          <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <Signal className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
             <span>LoRa Link Quality</span>
           </span>
           <div className="flex items-center gap-2">
             {/* Visual Signal Bars */}
             <div className="flex items-end gap-0.5 h-3">
-              <span className={`w-1 rounded-xs ${signalBars >= 1 ? 'bg-sky-400 h-1.5' : 'bg-slate-700 h-1.5'}`} />
-              <span className={`w-1 rounded-xs ${signalBars >= 2 ? 'bg-sky-400 h-2' : 'bg-slate-700 h-2'}`} />
-              <span className={`w-1 rounded-xs ${signalBars >= 3 ? 'bg-sky-400 h-2.5' : 'bg-slate-700 h-2.5'}`} />
-              <span className={`w-1 rounded-xs ${signalBars >= 4 ? 'bg-sky-400 h-3' : 'bg-slate-700 h-3'}`} />
+              <span className={`w-1 rounded-xs ${signalBars >= 1 ? 'bg-sky-500 dark:bg-sky-400 h-1.5' : 'bg-slate-300 dark:bg-slate-700 h-1.5'}`} />
+              <span className={`w-1 rounded-xs ${signalBars >= 2 ? 'bg-sky-500 dark:bg-sky-400 h-2' : 'bg-slate-300 dark:bg-slate-700 h-2'}`} />
+              <span className={`w-1 rounded-xs ${signalBars >= 3 ? 'bg-sky-500 dark:bg-sky-400 h-2.5' : 'bg-slate-300 dark:bg-slate-700 h-2.5'}`} />
+              <span className={`w-1 rounded-xs ${signalBars >= 4 ? 'bg-sky-500 dark:bg-sky-400 h-3' : 'bg-slate-300 dark:bg-slate-700 h-3'}`} />
             </div>
-            <span className="font-mono font-medium text-white tabular-nums text-[11px]">
+            <span className="font-mono font-medium text-slate-900 dark:text-white tabular-nums text-[11px]">
               {rssiStr} / {snrStr}
             </span>
           </div>
         </div>
 
         {/* Packet Sequence */}
-        <div className="p-2 flex items-center justify-between text-slate-300">
-          <span className="flex items-center gap-1.5 text-slate-400">
-            <Cpu className="w-3.5 h-3.5 text-slate-400" />
+        <div className="p-2 flex items-center justify-between text-slate-700 dark:text-slate-300">
+          <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <Cpu className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
             <span>Packet Sequence</span>
           </span>
-          <span className="font-mono font-medium text-white tabular-nums text-[11px]">
+          <span className="font-mono font-medium text-slate-900 dark:text-white tabular-nums text-[11px]">
             {seqStr}
           </span>
         </div>
 
         {/* Last Receipt */}
-        <div className="p-2 flex items-center justify-between text-slate-300">
-          <span className="text-slate-400">Last Telemetry Receipt</span>
-          <span className="font-mono font-medium text-white tabular-nums text-[11px]">
+        <div className="p-2 flex items-center justify-between text-slate-700 dark:text-slate-300">
+          <span className="text-slate-500 dark:text-slate-400">Last Telemetry Receipt</span>
+          <span className="font-mono font-medium text-slate-900 dark:text-white tabular-nums text-[11px]">
             {lastReceivedStr}
           </span>
         </div>
 
         {/* Coordinates & Elevation */}
-        <div className="p-2 flex items-center justify-between text-slate-300">
-          <span className="flex items-center gap-1.5 text-slate-400">
-            <MapPin className="w-3.5 h-3.5 text-slate-400" />
+        <div className="p-2 flex items-center justify-between text-slate-700 dark:text-slate-300">
+          <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <MapPin className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
             <span>Coordinates &amp; Elev</span>
           </span>
-          <span className="font-mono text-[11px] font-medium text-white tabular-nums">
+          <span className="font-mono text-[11px] font-medium text-slate-900 dark:text-white tabular-nums">
             {selectedNode ? `${selectedNode.latitude.toFixed(5)}°, ${selectedNode.longitude.toFixed(5)}° (${selectedNode.elevationMeters}m)` : '—'}
           </span>
         </div>
 
-        {/* Power & Battery (Never fabricated) */}
-        <div className="p-2 flex items-center justify-between text-slate-300">
-          <span className="flex items-center gap-1.5 text-slate-400">
-            <Zap className="w-3.5 h-3.5 text-amber-400" />
-            <span>Power &amp; Battery</span>
+        {/* Power Architecture (Hardware Design: Continuous 5V DC Bus, Zero Battery Telemetry) */}
+        <div className="p-2 flex items-center justify-between text-slate-700 dark:text-slate-300">
+          <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <Zap className="w-3.5 h-3.5 text-amber-500" />
+            <span>Power Architecture</span>
           </span>
-          <span className="font-mono font-medium text-white tabular-nums text-[11px]">
-            {selectedNode?.batteryVoltage
-              ? `${selectedNode.batteryVoltage.toFixed(2)}V ${selectedNode.batteryPercentage !== null && selectedNode.batteryPercentage !== undefined ? `(${selectedNode.batteryPercentage}%)` : ''}`
-              : isRegisteredStandby
-              ? 'Standby (No Telemetry)'
-              : '—'}
+          <span className="font-mono font-medium text-slate-900 dark:text-white tabular-nums text-[11px]">
+            Continuous Bus (5V DC)
           </span>
         </div>
       </div>
