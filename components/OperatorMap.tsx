@@ -174,7 +174,7 @@ export function OperatorMap({
 
       const getNodeHealth = (node: EdgeNode): DeviceHealthState => {
         if (node.status === 'CRITICAL') return 'ACTIVE';
-        if (!node.lastTelemetryAt) return 'OFFLINE';
+        if (!node.lastTelemetryAt) return 'REGISTERED';
         const elapsedSec = (Date.now() - new Date(node.lastTelemetryAt).getTime()) / 1000;
         if (elapsedSec <= STALENESS_THRESHOLDS.ACTIVE_SECONDS) return 'ACTIVE';
         if (elapsedSec <= STALENESS_THRESHOLDS.STALE_SECONDS) return 'STALE';
@@ -282,7 +282,7 @@ export function OperatorMap({
 
         let bgColor = '#16a34a'; // Normal (Green)
         let borderColor = '#15803d';
-        let statusText = 'Normal';
+        let statusText = 'Online';
 
         if (isCritical) {
           bgColor = '#dc2626'; // Active fire (Red)
@@ -295,11 +295,15 @@ export function OperatorMap({
         } else if (health === 'STALE') {
           bgColor = '#d97706';
           borderColor = '#b45309';
-          statusText = 'Stale';
-        } else if (health === 'OFFLINE') {
-          bgColor = '#64748b'; // Offline (Gray)
+          statusText = 'Stale Link';
+        } else if (health === 'REGISTERED') {
+          bgColor = '#64748b'; // Neutral Slate
           borderColor = '#475569';
-          statusText = 'Offline';
+          statusText = 'Registered (Standby)';
+        } else if (health === 'OFFLINE') {
+          bgColor = '#334155'; // Darker Slate
+          borderColor = '#1e293b';
+          statusText = 'Link Lost';
         }
 
         const nodeShortId = node.id.length > 8 ? node.id.slice(-4) : node.id;
@@ -465,19 +469,19 @@ export function OperatorMap({
   const hasActiveFire = alerts.some((a) => a.status === 'ACTIVE' && a.severity === 'CRITICAL');
 
   return (
-    <div className="relative w-full h-[500px] min-h-[460px] bg-slate-100 rounded-md overflow-hidden border border-slate-200 shadow-sm">
+    <div className="relative w-full h-full min-h-[280px] bg-slate-100 overflow-hidden select-none">
       {/* Map DOM Container */}
       <div
         ref={mapContainerRef}
-        className="w-full h-full min-h-[460px] z-0"
+        className="w-full h-full z-0"
         style={{ width: '100%', height: '100%' }}
       />
 
       {/* Top Left: Clean Map Layer Switcher [Map] [Satellite] */}
-      <div className="absolute top-3 left-3 z-10 bg-white/95 border border-slate-300 rounded shadow-sm p-0.5 flex items-center gap-0.5 text-xs font-medium">
+      <div className="absolute top-2.5 left-2.5 z-10 bg-white/95 border border-slate-300 rounded p-0.5 flex items-center gap-0.5 text-xs font-medium shadow-xs">
         <button
           onClick={() => switchLayer('map')}
-          className={`px-2.5 py-1 rounded-sm transition-colors flex items-center gap-1.5 ${
+          className={`px-2.5 py-1 rounded-xs transition-colors flex items-center gap-1.5 ${
             activeLayer === 'map'
               ? 'bg-slate-900 text-white font-semibold'
               : 'text-slate-700 hover:bg-slate-100'
@@ -489,7 +493,7 @@ export function OperatorMap({
         </button>
         <button
           onClick={() => switchLayer('satellite')}
-          className={`px-2.5 py-1 rounded-sm transition-colors flex items-center gap-1.5 ${
+          className={`px-2.5 py-1 rounded-xs transition-colors flex items-center gap-1.5 ${
             activeLayer === 'satellite'
               ? 'bg-slate-900 text-white font-semibold'
               : 'text-slate-700 hover:bg-slate-100'
@@ -502,8 +506,8 @@ export function OperatorMap({
       </div>
 
       {/* Top Right: Minimal Controls (Zoom & Center Fleet) */}
-      <div className="absolute top-3 right-3 z-10 flex flex-col gap-1.5">
-        <div className="bg-white/95 border border-slate-300 rounded shadow-sm flex flex-col overflow-hidden text-slate-700">
+      <div className="absolute top-2.5 right-2.5 z-10 flex flex-col gap-1.5">
+        <div className="bg-white/95 border border-slate-300 rounded flex flex-col overflow-hidden text-slate-700 shadow-xs">
           <button
             onClick={handleZoomIn}
             className="px-2.5 py-1.5 hover:bg-slate-100 border-b border-slate-200 text-xs font-bold"
@@ -522,7 +526,7 @@ export function OperatorMap({
 
         <button
           onClick={handleCenterFleet}
-          className="px-2.5 py-1.5 rounded bg-white/95 border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-medium shadow-sm flex items-center gap-1.5 transition-colors"
+          className="px-2.5 py-1.5 rounded bg-white/95 border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs"
           title="Center map on all registered fleet devices"
         >
           <Crosshair className="w-3.5 h-3.5 text-slate-600" />
@@ -530,28 +534,32 @@ export function OperatorMap({
         </button>
       </div>
 
-      {/* Bottom Left: Restrained Operational Legend */}
-      <div className="absolute bottom-3 left-3 z-10 bg-white/95 border border-slate-300 rounded p-2 text-[11px] text-slate-700 shadow-sm space-y-1">
-        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">Fleet Legend</div>
+      {/* Bottom Left: Restrained Operational Tactical Legend */}
+      <div className="absolute bottom-2.5 left-2.5 z-10 bg-white/95 border border-slate-300 rounded p-2 text-[11px] text-slate-700 space-y-1 shadow-xs">
+        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">Tactical Map Legend</div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-          <span>Normal</span>
+          <span>Online (Reporting)</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-amber-600 inline-block"></span>
-          <span>Warning / Stale</span>
+          <span>Warning / Stale Link</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-red-600 inline-block"></span>
-          <span>Active Fire</span>
+          <span>Active Fire Alert</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block"></span>
-          <span>Offline</span>
+          <span>Registered (Standby)</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full bg-slate-800 inline-block"></span>
+          <span>Link Lost</span>
         </div>
         <div className="flex items-center gap-2 pt-0.5 border-t border-slate-200">
-          <span className="w-2.5 h-2.5 rounded-sm bg-slate-900 border border-sky-400 inline-block"></span>
-          <span>Gateway</span>
+          <span className="w-2.5 h-2.5 rounded-xs bg-slate-900 border border-sky-400 inline-block"></span>
+          <span>Gateway Station</span>
         </div>
       </div>
     </div>

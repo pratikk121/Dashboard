@@ -16,7 +16,9 @@ import {
 } from '@/lib/types';
 import { soundManager } from '@/lib/audio';
 
-export type DeviceHealthState = 'ACTIVE' | 'STALE' | 'OFFLINE';
+export type DeviceHealthState = 'ACTIVE' | 'STALE' | 'OFFLINE' | 'REGISTERED';
+export type DeviceOperationalState = 'ONLINE' | 'STALE' | 'LINK_LOST' | 'REGISTERED';
+export type DeviceOperationalStatus = DeviceOperationalState;
 
 export interface DashboardRealtimeState {
   nodes: EdgeNode[];
@@ -35,8 +37,8 @@ export interface DashboardRealtimeState {
   refreshAll: () => Promise<void>;
   acknowledgeAlert: (alertId: string) => Promise<void>;
   resolveAlert: (alertId: string) => Promise<void>;
-  getNodeHealth: (node: EdgeNode) => { state: DeviceHealthState; label: string; elapsedSeconds: number | null };
-  getGatewayHealth: (gw: GatewayWithNodes) => { state: DeviceHealthState; label: string; elapsedSeconds: number | null };
+  getNodeHealth: (node: EdgeNode) => { state: DeviceHealthState; label: string; operationalState?: DeviceOperationalStatus; elapsedSeconds: number | null };
+  getGatewayHealth: (gw: GatewayWithNodes) => { state: DeviceHealthState; label: string; operationalState?: DeviceOperationalStatus; elapsedSeconds: number | null };
 }
 
 // Operational staleness thresholds (documented for 1-2 node hardware demo):
@@ -393,38 +395,89 @@ export function useRealtimeDashboard(): DashboardRealtimeState {
     };
   }, []);
 
-  // Compute Device Staleness State
-  const getNodeHealth = useCallback((node: EdgeNode): { state: DeviceHealthState; label: string; elapsedSeconds: number | null } => {
+  // Compute Device Staleness & Operational State
+  const getNodeHealth = useCallback((node: EdgeNode): { 
+    state: DeviceHealthState; 
+    label: string; 
+    operationalState: DeviceOperationalStatus; 
+    elapsedSeconds: number | null 
+  } => {
+    // If device has never reported telemetry, it is legitimately registered in standby state
     if (!node.lastTelemetryAt) {
-      return { state: 'OFFLINE', label: 'NO TELEMETRY RECORDED', elapsedSeconds: null };
+      return { 
+        state: 'REGISTERED', 
+        label: 'Awaiting telemetry', 
+        operationalState: 'REGISTERED', 
+        elapsedSeconds: null 
+      };
     }
     const elapsedMs = Date.now() - new Date(node.lastTelemetryAt).getTime();
     const elapsedSec = Math.max(0, Math.round(elapsedMs / 1000));
 
     if (elapsedSec <= STALENESS_THRESHOLDS.ACTIVE_SECONDS) {
-      return { state: 'ACTIVE', label: `${elapsedSec}s AGO (ONLINE)`, elapsedSeconds: elapsedSec };
+      return { 
+        state: 'ACTIVE', 
+        label: `${elapsedSec}s ago (Online)`, 
+        operationalState: 'ONLINE', 
+        elapsedSeconds: elapsedSec 
+      };
     }
     if (elapsedSec <= STALENESS_THRESHOLDS.STALE_SECONDS) {
-      return { state: 'STALE', label: `${elapsedSec}s AGO (STALE)`, elapsedSeconds: elapsedSec };
+      return { 
+        state: 'STALE', 
+        label: `${elapsedSec}s ago (Stale)`, 
+        operationalState: 'STALE', 
+        elapsedSeconds: elapsedSec 
+      };
     }
-    return { state: 'OFFLINE', label: `${Math.round(elapsedSec / 60)}m AGO (OFFLINE)`, elapsedSeconds: elapsedSec };
+    return { 
+      state: 'OFFLINE', 
+      label: `${Math.round(elapsedSec / 60)}m ago (Link Lost)`, 
+      operationalState: 'LINK_LOST', 
+      elapsedSeconds: elapsedSec 
+    };
   }, []);
 
-  const getGatewayHealth = useCallback((gw: GatewayWithNodes): { state: DeviceHealthState; label: string; elapsedSeconds: number | null } => {
-    const timestamp = gw.last_heartbeat || gw.updated_at;
+  const getGatewayHealth = useCallback((gw: GatewayWithNodes): { 
+    state: DeviceHealthState; 
+    label: string; 
+    operationalState: DeviceOperationalStatus; 
+    elapsedSeconds: number | null 
+  } => {
+    const timestamp = gw.last_heartbeat;
     if (!timestamp) {
-      return { state: 'OFFLINE', label: 'NO HEARTBEAT RECORDED', elapsedSeconds: null };
+      return { 
+        state: 'REGISTERED', 
+        label: 'No heartbeat recorded', 
+        operationalState: 'REGISTERED', 
+        elapsedSeconds: null 
+      };
     }
     const elapsedMs = Date.now() - new Date(timestamp).getTime();
     const elapsedSec = Math.max(0, Math.round(elapsedMs / 1000));
 
     if (elapsedSec <= STALENESS_THRESHOLDS.ACTIVE_SECONDS) {
-      return { state: 'ACTIVE', label: `${elapsedSec}s AGO`, elapsedSeconds: elapsedSec };
+      return { 
+        state: 'ACTIVE', 
+        label: `${elapsedSec}s ago (Online)`, 
+        operationalState: 'ONLINE', 
+        elapsedSeconds: elapsedSec 
+      };
     }
     if (elapsedSec <= STALENESS_THRESHOLDS.STALE_SECONDS) {
-      return { state: 'STALE', label: `${elapsedSec}s AGO`, elapsedSeconds: elapsedSec };
+      return { 
+        state: 'STALE', 
+        label: `${elapsedSec}s ago (Stale)`, 
+        operationalState: 'STALE', 
+        elapsedSeconds: elapsedSec 
+      };
     }
-    return { state: 'OFFLINE', label: `${Math.round(elapsedSec / 60)}m AGO`, elapsedSeconds: elapsedSec };
+    return { 
+      state: 'OFFLINE', 
+      label: `${Math.round(elapsedSec / 60)}m ago (Link Lost)`, 
+      operationalState: 'LINK_LOST', 
+      elapsedSeconds: elapsedSec 
+    };
   }, []);
 
   // Compute Live System Stats from actual state

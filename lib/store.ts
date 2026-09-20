@@ -122,6 +122,24 @@ function initializeStore() {
       hardwareConfig: DEFAULT_HARDWARE_CONFIG,
       thresholds: DEFAULT_THRESHOLDS,
     },
+    {
+      id: '1_TEST',
+      nodeKey: '1_TEST',
+      name: 'Registered Test Node (1_TEST)',
+      gatewayId: 'GW-DESK-01',
+      sector: 'Bench Sector Alpha',
+      latitude: 37.7485,
+      longitude: -119.5350,
+      elevationMeters: 1780,
+      status: 'REGISTERED',
+      batteryVoltage: null,
+      batteryPercentage: null,
+      solarCharging: false,
+      lastTelemetryAt: null,
+      firmwareVersion: 'v1.4.2-bench',
+      hardwareConfig: DEFAULT_HARDWARE_CONFIG,
+      thresholds: DEFAULT_THRESHOLDS,
+    },
   ];
 
   for (const node of initialNodes) {

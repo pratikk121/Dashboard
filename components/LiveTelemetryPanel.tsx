@@ -3,6 +3,7 @@
 import React from 'react';
 import { EdgeNode, TelemetryReading, GatewayWithNodes } from '@/lib/types';
 import { DeviceHealthState } from '@/lib/hooks/useRealtimeDashboard';
+import { Radio, Signal, Cpu, Zap, MapPin } from 'lucide-react';
 
 interface LiveTelemetryPanelProps {
   nodes: EdgeNode[];
@@ -27,183 +28,226 @@ export function LiveTelemetryPanel({
 
   const health = selectedNode ? getNodeHealth(selectedNode) : null;
   const isCritical = selectedNode?.status === 'CRITICAL';
-  const isWarning = selectedNode?.status === 'WARNING';
+  const isRegisteredStandby = !selectedNode?.lastTelemetryAt;
 
-  // Sensor reading values - never use fake synthetic fallbacks
+  // Sensor reading values - strictly authentic, zero fake fallbacks
   const hasTemp = latest && Number.isFinite(latest.temperature);
-  const tempStr = hasTemp ? `${latest.temperature.toFixed(1)} °C` : 'N/A';
+  const tempStr = hasTemp ? `${latest.temperature.toFixed(1)} °C` : '—';
 
   const hasHum = latest && Number.isFinite(latest.humidity);
-  const humStr = hasHum ? `${latest.humidity.toFixed(1)} %` : 'N/A';
+  const humStr = hasHum ? `${latest.humidity.toFixed(1)} %` : '—';
 
   const hasSmoke = latest && latest.smokeAdc !== undefined && latest.smokeAdc !== null;
-  const smokeStr = hasSmoke ? `${latest.smokeAdc} ADC` : 'N/A';
+  const smokeStr = hasSmoke ? `${latest.smokeAdc} ADC` : '—';
+  const isSmokeSpike = hasSmoke && latest.smokeAdc >= 1600;
 
   const hasFlame = latest && latest.flameRaw !== undefined && latest.flameRaw !== null;
   const flameDetected = latest ? latest.flameDetected || (hasFlame && latest.flameRaw < 100) : false;
-  const flameStr = latest ? (flameDetected ? 'Active Combustion' : `Clear (${latest.flameRaw} ADC)`) : 'N/A';
+  const flameStr = latest ? (flameDetected ? 'FLAME DETECTED' : `CLEAR (${latest.flameRaw} ADC)`) : '—';
 
   const hasRssi = latest && Number.isFinite(latest.rssi);
-  const rssiStr = hasRssi ? `${latest.rssi.toFixed(0)} dBm` : 'N/A';
+  const rssiStr = hasRssi ? `${latest.rssi.toFixed(0)} dBm` : '—';
 
   const hasSnr = latest && Number.isFinite(latest.snr);
-  const snrStr = hasSnr ? `${latest.snr.toFixed(1)} dB` : 'N/A';
+  const snrStr = hasSnr ? `${latest.snr.toFixed(1)} dB` : '—';
 
-  const seqStr = latest && latest.packetSequence !== undefined ? `${latest.packetSequence}` : 'N/A';
+  const seqStr = latest && latest.packetSequence !== undefined ? `#${latest.packetSequence}` : '—';
 
   const lastReceivedStr = latest
-    ? `${health?.elapsedSeconds !== null && health?.elapsedSeconds !== undefined ? `${health.elapsedSeconds} sec ago` : new Date(latest.timestamp).toLocaleTimeString()}`
+    ? `${health?.elapsedSeconds !== null && health?.elapsedSeconds !== undefined ? `${health.elapsedSeconds}s ago` : new Date(latest.timestamp).toLocaleTimeString()}`
+    : isRegisteredStandby
+    ? 'Awaiting telemetry'
     : 'No recent telemetry';
 
   const gateway = gateways.find((g) => g.gateway_id === selectedNode?.gatewayId);
 
-  return (
-    <div className="bg-white border border-slate-200 rounded-md shadow-sm p-4 text-slate-800 space-y-4">
-      {/* Node Selector & Summary Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-200 pb-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-700 mr-1">Sensor Node:</span>
-          {nodes.length === 0 ? (
-            <span className="text-xs text-slate-400 italic">No registered nodes in database</span>
-          ) : (
-            nodes.map((node) => {
-              const isSelected = node.id === selectedNode?.id;
-              const nodeHealth = getNodeHealth(node);
-              const isCrit = node.status === 'CRITICAL';
+  // Operational State badge styling
+  const getBadge = () => {
+    if (isCritical) {
+      return (
+        <span className="px-2 py-0.5 rounded-xs text-[10px] font-bold uppercase bg-red-600 text-white tracking-wide">
+          ACTIVE FIRE
+        </span>
+      );
+    }
+    if (isRegisteredStandby) {
+      return (
+        <span className="px-2 py-0.5 rounded-xs text-[10px] font-semibold uppercase bg-slate-100 text-slate-700 border border-slate-300">
+          REGISTERED / STANDBY
+        </span>
+      );
+    }
+    if (health?.state === 'ACTIVE') {
+      return (
+        <span className="px-2 py-0.5 rounded-xs text-[10px] font-semibold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
+          ONLINE (REPORTING)
+        </span>
+      );
+    }
+    if (health?.state === 'STALE') {
+      return (
+        <span className="px-2 py-0.5 rounded-xs text-[10px] font-semibold uppercase bg-amber-100 text-amber-800 border border-amber-300">
+          STALE LINK
+        </span>
+      );
+    }
+    return (
+      <span className="px-2 py-0.5 rounded-xs text-[10px] font-semibold uppercase bg-slate-200 text-slate-800 border border-slate-300">
+        LINK LOST
+      </span>
+    );
+  };
 
+  return (
+    <div className="flex-1 flex flex-col p-3 overflow-y-auto space-y-3 select-none text-xs text-slate-800">
+      {/* Node Quick-Selector & Header */}
+      <div className="space-y-1.5 pb-2.5 border-b border-slate-200">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Selected Node Ground Truth
+          </span>
+          <div className="flex items-center gap-1 text-[11px]">
+            {nodes.map((n) => {
+              const isSel = n.id === selectedNode?.id;
+              const nHealth = getNodeHealth(n);
+              const nCrit = n.status === 'CRITICAL';
               return (
                 <button
-                  key={node.id}
-                  onClick={() => setSelectedNodeId(node.id)}
-                  className={`px-3 py-1 rounded text-xs font-medium transition-colors flex items-center gap-1.5 border ${
-                    isSelected
-                      ? 'bg-slate-900 border-slate-900 text-white font-semibold shadow-sm'
-                      : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                  key={n.id}
+                  onClick={() => setSelectedNodeId(n.id)}
+                  className={`px-2 py-0.5 rounded-xs font-mono font-medium transition-colors border ${
+                    isSel
+                      ? 'bg-slate-900 border-slate-900 text-white font-bold'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
                   }`}
+                  title={n.name}
                 >
-                  <span className={`w-2 h-2 rounded-full inline-block ${
-                    isCrit ? 'bg-red-500' : nodeHealth.state === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400'
+                  <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1 ${
+                    nCrit ? 'bg-red-500' :
+                    !n.lastTelemetryAt ? 'bg-slate-400' :
+                    nHealth.state === 'ACTIVE' ? 'bg-emerald-500' :
+                    nHealth.state === 'STALE' ? 'bg-amber-500' :
+                    'bg-slate-700'
                   }`} />
-                  <span className="font-mono">{node.id}</span>
-                  <span className="text-xs opacity-75 font-normal">({node.name})</span>
+                  {n.id}
                 </button>
               );
-            })
-          )}
+            })}
+          </div>
         </div>
 
         {selectedNode && (
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span>Sector: <strong className="text-slate-700">{selectedNode.sector}</strong></span>
-            <span>•</span>
-            <span>Gateway: <strong className="text-slate-700 font-mono">{selectedNode.gatewayId || 'None'}</strong></span>
-            <span>•</span>
-            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-              isCritical
-                ? 'bg-red-100 text-red-700'
-                : health?.state === 'ACTIVE'
-                ? 'bg-emerald-100 text-emerald-700'
-                : 'bg-slate-100 text-slate-600'
-            }`}>
-              {isCritical ? 'Active Fire' : health?.label || 'Offline'}
-            </span>
+          <div className="flex items-baseline justify-between pt-1">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-sm text-slate-900">
+                  {selectedNode.name}
+                </span>
+                <span className="font-mono text-xs text-slate-500">
+                  ({selectedNode.id})
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                <span>Sector: <strong className="text-slate-700 font-medium">{selectedNode.sector}</strong></span>
+                <span>•</span>
+                <span>GW: <strong className="font-mono text-slate-700">{selectedNode.gatewayId || 'None'}</strong></span>
+              </div>
+            </div>
+            <div>{getBadge()}</div>
           </div>
         )}
       </div>
 
-      {/* Compact Telemetry Presentation */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-        <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
-          <span className="text-[11px] font-medium text-slate-500 block">Temperature</span>
-          <span className="text-base font-bold text-slate-900 font-mono mt-0.5 block">{tempStr}</span>
-          <span className="text-[10px] text-slate-400">DHT22 sensor</span>
+      {/* Primary Telemetry Presentation */}
+      {isRegisteredStandby ? (
+        <div className="p-3 rounded-xs bg-slate-50 border border-slate-200 text-slate-600 text-xs">
+          <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+            <Radio className="w-3.5 h-3.5 text-slate-500" />
+            <span>Hardware Registered in Database • Awaiting Physical Telemetry</span>
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1 leading-normal">
+            Device <strong className="font-mono text-slate-700">{selectedNode?.id}</strong> is provisioned to Gateway <span className="font-mono text-slate-700">{selectedNode?.gatewayId}</span> in <span className="text-slate-700">{selectedNode?.sector}</span>. Sensor readings will populate automatically upon physical LoRa packet transmission.
+          </p>
         </div>
+      ) : (
+        <div className="grid grid-cols-4 bg-slate-50 border border-slate-200 rounded-xs divide-x divide-slate-200 text-center">
+          <div className="py-2 px-1">
+            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide block">TEMP</span>
+            <span className="text-base font-bold font-mono text-slate-900 mt-0.5 block">{tempStr}</span>
+            <span className="text-[9px] text-slate-400 font-mono">DHT22</span>
+          </div>
 
-        <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
-          <span className="text-[11px] font-medium text-slate-500 block">Humidity</span>
-          <span className="text-base font-bold text-slate-900 font-mono mt-0.5 block">{humStr}</span>
-          <span className="text-[10px] text-slate-400">RH percentage</span>
+          <div className="py-2 px-1">
+            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide block">HUMIDITY</span>
+            <span className="text-base font-bold font-mono text-slate-900 mt-0.5 block">{humStr}</span>
+            <span className="text-[9px] text-slate-400 font-mono">RH %</span>
+          </div>
+
+          <div className={`py-2 px-1 ${isSmokeSpike ? 'bg-amber-50' : ''}`}>
+            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide block">SMOKE</span>
+            <span className={`text-base font-bold font-mono mt-0.5 block ${isSmokeSpike ? 'text-amber-700' : 'text-slate-900'}`}>
+              {smokeStr}
+            </span>
+            <span className="text-[9px] text-slate-400 font-mono">MQ-2 ADC</span>
+          </div>
+
+          <div className={`py-2 px-1 ${flameDetected ? 'bg-red-50' : ''}`}>
+            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide block">FLAME</span>
+            <span className={`text-xs font-bold font-mono mt-1 block truncate ${flameDetected ? 'text-red-700' : 'text-slate-800'}`}>
+              {flameStr}
+            </span>
+            <span className="text-[9px] text-slate-400 font-mono">IR Sensor</span>
+          </div>
         </div>
+      )}
 
-        <div className={`p-2.5 rounded border ${
-          hasSmoke && latest.smokeAdc >= 2000
-            ? 'bg-red-50 border-red-300'
-            : hasSmoke && latest.smokeAdc >= 1600
-            ? 'bg-amber-50 border-amber-300'
-            : 'bg-slate-50 border-slate-200'
-        }`}>
-          <span className="text-[11px] font-medium text-slate-500 block">Smoke</span>
-          <span className={`text-base font-bold font-mono mt-0.5 block ${
-            hasSmoke && latest.smokeAdc >= 2000 ? 'text-red-700' : 'text-slate-900'
-          }`}>
-            {smokeStr}
+      {/* Secondary Technical Diagnostics Table */}
+      <div className="border border-slate-200 rounded-xs bg-white text-xs divide-y divide-slate-100">
+        <div className="p-2 flex items-center justify-between text-slate-600">
+          <span className="flex items-center gap-1.5 text-slate-500">
+            <Signal className="w-3.5 h-3.5" />
+            <span>LoRa Link Quality</span>
           </span>
-          <span className="text-[10px] text-slate-400">MQ-2 ADC (0–4095)</span>
-        </div>
-
-        <div className={`p-2.5 rounded border ${
-          flameDetected ? 'bg-red-50 border-red-300' : 'bg-slate-50 border-slate-200'
-        }`}>
-          <span className="text-[11px] font-medium text-slate-500 block">Flame</span>
-          <span className={`text-base font-bold font-mono mt-0.5 block ${
-            flameDetected ? 'text-red-700' : 'text-slate-900'
-          }`}>
-            {flameStr}
+          <span className="font-mono font-medium text-slate-900">
+            {rssiStr} / {snrStr}
           </span>
-          <span className="text-[10px] text-slate-400">IR photodiode</span>
         </div>
 
-        <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
-          <span className="text-[11px] font-medium text-slate-500 block">RSSI</span>
-          <span className="text-base font-bold text-slate-900 font-mono mt-0.5 block">{rssiStr}</span>
-          <span className="text-[10px] text-slate-400">LoRa signal</span>
+        <div className="p-2 flex items-center justify-between text-slate-600">
+          <span className="flex items-center gap-1.5 text-slate-500">
+            <Cpu className="w-3.5 h-3.5" />
+            <span>Packet Sequence</span>
+          </span>
+          <span className="font-mono font-medium text-slate-900">
+            {seqStr}
+          </span>
         </div>
 
-        <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
-          <span className="text-[11px] font-medium text-slate-500 block">SNR</span>
-          <span className="text-base font-bold text-slate-900 font-mono mt-0.5 block">{snrStr}</span>
-          <span className="text-[10px] text-slate-400">Signal-to-noise</span>
-        </div>
-
-        <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
-          <span className="text-[11px] font-medium text-slate-500 block">Sequence</span>
-          <span className="text-base font-bold text-slate-900 font-mono mt-0.5 block">#{seqStr}</span>
-          <span className="text-[10px] text-slate-400">Packet counter</span>
-        </div>
-
-        <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
-          <span className="text-[11px] font-medium text-slate-500 block">Last Received</span>
-          <span className="text-sm font-semibold text-slate-900 font-mono mt-0.5 block truncate">
+        <div className="p-2 flex items-center justify-between text-slate-600">
+          <span className="text-slate-500">Last Telemetry Receipt</span>
+          <span className="font-mono font-medium text-slate-900">
             {lastReceivedStr}
           </span>
-          <span className="text-[10px] text-slate-400">Physical receipt</span>
         </div>
-      </div>
 
-      {/* Timestamp & Latency Trace */}
-      <div className="bg-slate-50 border border-slate-200 rounded p-2.5 text-xs text-slate-600 flex flex-col md:flex-row md:items-center justify-between gap-2">
-        <div>
-          <span className="font-semibold text-slate-800">Timestamp Breakdown:</span>
+        <div className="p-2 flex items-center justify-between text-slate-600">
+          <span className="flex items-center gap-1.5 text-slate-500">
+            <MapPin className="w-3.5 h-3.5" />
+            <span>Coordinates &amp; Elev</span>
+          </span>
+          <span className="font-mono text-[11px] text-slate-900">
+            {selectedNode ? `${selectedNode.latitude.toFixed(4)}°, ${selectedNode.longitude.toFixed(4)}° (${selectedNode.elevationMeters}m)` : '—'}
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
-          <div>
-            <span className="text-slate-500 font-sans">Server Received (UTC): </span>
-            <span className="font-medium text-slate-800">
-              {latest ? new Date(latest.timestamp).toISOString().slice(11, 19) + ' UTC' : 'N/A'}
-            </span>
-          </div>
-          <div>
-            <span className="text-slate-500 font-sans">Gateway Monotonic Uptime: </span>
-            <span className="font-medium text-slate-800">
-              {latest?.gatewayReceivedMs !== null && latest?.gatewayReceivedMs !== undefined ? `${latest.gatewayReceivedMs} ms` : 'N/A'}
-            </span>
-          </div>
-          <div>
-            <span className="text-slate-500 font-sans">Sensor Node Monotonic Uptime: </span>
-            <span className="font-medium text-slate-800">
-              {latest?.deviceTimestampMs !== null && latest?.deviceTimestampMs !== undefined ? `${latest.deviceTimestampMs} ms` : 'N/A'}
-            </span>
-          </div>
+
+        <div className="p-2 flex items-center justify-between text-slate-600">
+          <span className="flex items-center gap-1.5 text-slate-500">
+            <Zap className="w-3.5 h-3.5" />
+            <span>Power &amp; Battery</span>
+          </span>
+          <span className="font-mono font-medium text-slate-900">
+            {selectedNode?.batteryVoltage ? `${selectedNode.batteryVoltage.toFixed(2)}V (${selectedNode.batteryPercentage ?? '-'}%)` : isRegisteredStandby ? 'Standby' : 'Nominal'}
+          </span>
         </div>
       </div>
     </div>

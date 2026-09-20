@@ -6,3 +6,6 @@ coverage/
 *.tsbuildinfo
 .env*
 !.env.example
+.agents/
+skills-lock.json
+
