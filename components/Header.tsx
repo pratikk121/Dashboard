@@ -30,7 +30,7 @@ export function Header({
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<string>('');
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [internalTheme, setInternalTheme] = useState<'light' | 'dark'>('light');
+  const [internalTheme, setInternalTheme] = useState<'light' | 'dark'>('dark');
 
   const currentTheme = controlledTheme !== undefined ? controlledTheme : internalTheme;
 

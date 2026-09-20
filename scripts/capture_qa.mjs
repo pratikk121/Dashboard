@@ -32,6 +32,14 @@ async function run() {
     await desktopPage.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
     
     await desktopPage.goto("http://localhost:3000", { waitUntil: "networkidle2", timeout: 20000 });
+    await new Promise((r) => setTimeout(r, 3000));
+
+    // Explicitly click Topo button to capture Topo basemap
+    await desktopPage.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('button'));
+      const topo = btns.find(b => b.textContent && b.textContent.includes('Topo'));
+      if (topo) topo.click();
+    });
     await new Promise((r) => setTimeout(r, 3500));
 
     const desktopFile = path.join(outDir, "desktop_1440_topo.png");

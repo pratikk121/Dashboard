@@ -3,37 +3,11 @@
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  /* Surface Tokens (Standard Operational Day) */
-  --eoc-surface-canvas: #f1f5f9;       /* slate-100 */
-  --eoc-surface-card: #ffffff;         /* white */
-  --eoc-surface-subtle: #f8fafc;       /* slate-50 */
-  --eoc-surface-header: #020617;       /* slate-950 */
-  --eoc-border-primary: #e2e8f0;       /* slate-200 */
-  --eoc-border-strong: #cbd5e1;        /* slate-300 */
-
-  /* Content & Typography Tokens */
-  --eoc-text-primary: #0f172a;         /* slate-900 */
-  --eoc-text-secondary: #334155;       /* slate-700 */
-  --eoc-text-muted: #64748b;           /* slate-500 */
-  --eoc-text-inverse: #f8fafc;         /* slate-50 */
-
-  /* Threat Semantic Tokens */
-  --threat-nominal: #16a34a;          /* emerald-600 */
-  --threat-nominal-bg: #ecfdf5;       /* emerald-50 */
-  --threat-warning: #d97706;          /* amber-600 */
-  --threat-warning-bg: #fffbeb;       /* amber-50 */
-  --threat-critical: #dc2626;         /* red-600 */
-  --threat-critical-bg: #fef2f2;      /* red-50 */
-  --threat-offline: #334155;          /* slate-700 */
-  --threat-standby: #64748b;          /* slate-500 */
-}
-
-/* 🌙 Night Operations EOC Mode */
-[data-theme="dark"] {
+  /* Default Workstation Surface Tokens (Dark-First EOC) */
   --eoc-surface-canvas: #090d16;
   --eoc-surface-card: #0f172a;
   --eoc-surface-subtle: #1e293b;
-  --eoc-surface-header: #020617;
+  --eoc-surface-header: #060911;
   --eoc-border-primary: #1e293b;
   --eoc-border-strong: #334155;
 
@@ -42,9 +16,35 @@
   --eoc-text-muted: #94a3b8;
   --eoc-text-inverse: #020617;
 
-  --threat-nominal-bg: #064e3b33;
-  --threat-warning-bg: #78350f33;
-  --threat-critical-bg: #7f1d1d4d;
+  /* Threat Semantic Tokens */
+  --threat-nominal: #10b981;
+  --threat-nominal-bg: rgba(16, 185, 129, 0.12);
+  --threat-warning: #f59e0b;
+  --threat-warning-bg: rgba(245, 158, 11, 0.12);
+  --threat-critical: #ef4444;
+  --threat-critical-bg: rgba(239, 68, 68, 0.18);
+  --threat-offline: #475569;
+  --threat-standby: #64748b;
+  --threat-gateway: #0ea5e9;
+}
+
+/* Light Mode Overrides (when explicitly toggled) */
+[data-theme="light"] {
+  --eoc-surface-canvas: #f1f5f9;
+  --eoc-surface-card: #ffffff;
+  --eoc-surface-subtle: #f8fafc;
+  --eoc-surface-header: #0f172a;
+  --eoc-border-primary: #e2e8f0;
+  --eoc-border-strong: #cbd5e1;
+
+  --eoc-text-primary: #0f172a;
+  --eoc-text-secondary: #334155;
+  --eoc-text-muted: #64748b;
+  --eoc-text-inverse: #f8fafc;
+
+  --threat-nominal-bg: #ecfdf5;
+  --threat-warning-bg: #fffbeb;
+  --threat-critical-bg: #fef2f2;
 }
 
 /* Ensure Leaflet tiles ignore Tailwind CSS image resets without breaking zoom scaling */
@@ -65,17 +65,60 @@
 .leaflet-container {
   width: 100%;
   height: 100%;
-  background-color: #e2e8f0;
+  background-color: #0b0f19;
+  outline: none;
 }
 
-[data-theme="dark"] .leaflet-container {
-  background-color: #0b0f19;
+/* Leaflet Dark Popup Styles */
+.leaflet-popup-content-wrapper {
+  background: #0f172a !important;
+  color: #f8fafc !important;
+  border: 1px solid #334155 !important;
+  border-radius: 6px !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6) !important;
+  padding: 0 !important;
+}
+
+.leaflet-popup-content {
+  margin: 10px 12px !important;
+  line-height: 1.4 !important;
+}
+
+.leaflet-popup-tip {
+  background: #0f172a !important;
+  border: 1px solid #334155 !important;
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  color: #94a3b8 !important;
+  padding: 6px 6px 0 0 !important;
+}
+
+.leaflet-container a.leaflet-popup-close-button:hover {
+  color: #f8fafc !important;
 }
 
 /* Enforce tabular digits across all sensor readouts to eliminate horizontal jitter */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
+}
+
+/* Pulse animation for critical alerts */
+@keyframes firePulseGlow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(239, 68, 68, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+.animate-fire-pulse {
+  animation: firePulseGlow 2s infinite cubic-bezier(0.45, 0, 0.55, 1);
 }
 
 /* High-density operational scrollbars */
@@ -87,16 +130,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 2px;
+  background: #334155;
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
-[data-theme="dark"] ::-webkit-scrollbar-thumb {
-  background: #334155;
-}
-[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
   background: #475569;
 }

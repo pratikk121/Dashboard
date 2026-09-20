@@ -15,8 +15,8 @@ const OperatorMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-full h-full min-h-[300px] bg-slate-100 flex items-center justify-center text-xs text-slate-500 font-medium">
-        Loading geographic GIS map...
+      <div className="w-full h-full min-h-[300px] bg-[#090d16] flex items-center justify-center text-xs text-slate-400 font-medium font-mono">
+        INITIALIZING GIS MAP SUBSYSTEM...
       </div>
     ),
   }
@@ -63,14 +63,14 @@ export function OperatorDashboard({
   const activeAlerts = alerts.filter((a) => a.status === 'ACTIVE');
 
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden bg-slate-100 dark:bg-[#090d16]">
+    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden bg-[#090d16]">
       {/* Mobile / Tablet Segment Switcher (<1024px only) */}
       <div className="lg:hidden h-8 bg-slate-900 text-slate-200 flex items-center justify-between px-3 shrink-0 text-xs border-b border-slate-800">
         <div className="flex items-center gap-2">
           <button
             onClick={() => setMobilePane('map')}
-            className={`px-2.5 py-1 rounded-xs flex items-center gap-1 text-[11px] font-medium transition-colors ${
-              mobilePane === 'map' ? 'bg-slate-700 text-white font-bold' : 'text-slate-400'
+            className={`px-2.5 py-1 rounded flex items-center gap-1 text-[11px] font-medium transition-colors ${
+              mobilePane === 'map' ? 'bg-sky-600 text-white font-bold' : 'text-slate-400'
             }`}
           >
             <Map className="w-3.5 h-3.5" />
@@ -78,14 +78,14 @@ export function OperatorDashboard({
           </button>
           <button
             onClick={() => setMobilePane('rail')}
-            className={`px-2.5 py-1 rounded-xs flex items-center gap-1.5 text-[11px] font-medium transition-colors ${
-              mobilePane === 'rail' ? 'bg-slate-700 text-white font-bold' : 'text-slate-400'
+            className={`px-2.5 py-1 rounded flex items-center gap-1.5 text-[11px] font-medium transition-colors ${
+              mobilePane === 'rail' ? 'bg-sky-600 text-white font-bold' : 'text-slate-400'
             }`}
           >
             <Cpu className="w-3.5 h-3.5" />
             <span>Incidents &amp; Node</span>
             {activeAlerts.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-xs bg-red-600 text-white text-[9px] font-bold">
+              <span className="px-1.5 py-0.2 rounded bg-red-600 text-white text-[9px] font-bold">
                 {activeAlerts.length}
               </span>
             )}
@@ -95,7 +95,7 @@ export function OperatorDashboard({
 
       {/* Main Operational Split Workspace */}
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-        {/* Left: Dominant GIS Map (70% on desktop) */}
+        {/* Left: Dominant GIS Map (68% on desktop) */}
         <div className={`flex-1 lg:w-[68%] h-full relative min-h-0 flex flex-col min-w-0 ${
           mobilePane === 'rail' ? 'hidden lg:flex' : 'flex'
         }`}>
@@ -109,8 +109,8 @@ export function OperatorDashboard({
           />
         </div>
 
-        {/* Right: Operational Incident Rail & Selected Node Inspector (30% on desktop) */}
-        <div className={`lg:w-[32%] lg:min-w-[340px] lg:max-w-[420px] h-full flex flex-col border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] min-h-0 overflow-hidden ${
+        {/* Right: Operational Incident Rail & Selected Node Inspector (32% on desktop) */}
+        <div className={`lg:w-[32%] lg:min-w-[340px] lg:max-w-[420px] h-full flex flex-col border-t lg:border-t-0 lg:border-l border-slate-800 bg-[#0c121e] min-h-0 overflow-hidden ${
           mobilePane === 'map' ? 'hidden lg:flex' : 'flex'
         }`}>
           {/* Top of rail: Incident Triage */}
