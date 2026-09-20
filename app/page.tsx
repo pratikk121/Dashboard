@@ -14,6 +14,7 @@ import { Server, Cpu, HardDrive } from 'lucide-react';
 export default function WildfireCommandCenterPage() {
   const [activeTab, setActiveTab] = useState<DashboardTab>('operations');
   const [systemSubTab, setSystemSubTab] = useState<'devices' | 'hardware' | 'schema'>('devices');
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   const {
     nodes,
@@ -47,13 +48,19 @@ export default function WildfireCommandCenterPage() {
     }
   };
 
+  const handleToggleTheme = (newTheme: 'light' | 'dark') => {
+    setTheme(newTheme);
+    document.documentElement.setAttribute('data-theme', newTheme);
+    document.documentElement.classList.toggle('dark', newTheme === 'dark');
+  };
+
   // Normalize active tab (support legacy 'overview', 'devices', 'incidents' if triggered)
   const isOperationsView = activeTab === 'operations' || activeTab === 'overview' || activeTab === 'incidents';
   const isTelemetryView = activeTab === 'telemetry';
   const isSystemView = activeTab === 'system' || activeTab === 'devices';
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-slate-100 text-slate-900 flex flex-col font-sans select-none">
+    <div className="h-[100dvh] min-h-[100dvh] w-screen overflow-hidden bg-slate-100 dark:bg-[#090d16] text-slate-900 dark:text-slate-100 flex flex-col font-sans select-auto">
       {/* 1. Command Bar (44px) */}
       <Header
         activeTab={isOperationsView ? 'operations' : isTelemetryView ? 'telemetry' : 'system'}
@@ -62,11 +69,13 @@ export default function WildfireCommandCenterPage() {
         isRealtimeConnected={isRealtimeConnected}
         lastTelemetryAt={lastTelemetryAt}
         onRefresh={refreshAll}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
       />
 
       {/* 2. Main Workstation Area */}
       {isLoading && nodes.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-xs text-slate-500 font-medium">
+        <div className="flex-1 flex flex-col items-center justify-center text-xs text-slate-600 font-medium">
           <div className="inline-block animate-spin rounded-full h-5 w-5 border-b-2 border-slate-700 mb-2" />
           <div>Initializing Operations Center &amp; Connecting to Telemetry Stream...</div>
         </div>
@@ -98,7 +107,7 @@ export default function WildfireCommandCenterPage() {
                     <h2 className="text-sm font-bold text-slate-900 tracking-tight uppercase">
                       Telemetry Stream &amp; Environmental Analytics
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-slate-600 mt-0.5">
                       Multi-sensor time-series graphs, RF link quality distribution, and persistent Supabase ingestion records.
                     </p>
                   </div>

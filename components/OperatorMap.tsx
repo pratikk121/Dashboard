@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import 'leaflet/dist/leaflet.css';
 import { EdgeNode, GatewayWithNodes, IncidentAlert, TelemetryReading } from '@/lib/types';
 import { STALENESS_THRESHOLDS, DeviceHealthState } from '@/lib/hooks/useRealtimeDashboard';
-import { Crosshair, AlertTriangle, Layers, Map as MapIcon, Globe } from 'lucide-react';
+import { Crosshair, Map as MapIcon, Globe, Moon, ZoomIn, ZoomOut } from 'lucide-react';
 
 interface OperatorMapProps {
   nodes: EdgeNode[];
@@ -14,6 +14,8 @@ interface OperatorMapProps {
   selectedNodeId: string;
   onSelectNode: (nodeId: string) => void;
 }
+
+export type BasemapMode = 'map' | 'satellite' | 'dark';
 
 export function OperatorMap({
   nodes,
@@ -27,28 +29,29 @@ export function OperatorMap({
   const mapInstanceRef = useRef<any>(null);
   const markersGroupRef = useRef<any>(null);
   const tileLayerRef = useRef<any>(null);
+  const markersMapRef = useRef<Map<string, any>>(new Map());
+  const hasFittedInitialBoundsRef = useRef<boolean>(false);
+  const prevSelectedNodeIdRef = useRef<string | null>(null);
+
   const [isMapReady, setIsMapReady] = useState<boolean>(false);
-  const [activeLayer, setActiveLayer] = useState<'map' | 'satellite'>('map');
+  const [activeLayer, setActiveLayer] = useState<BasemapMode>('map');
+  const [cursorCoords, setCursorCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [currentZoom, setCurrentZoom] = useState<number>(13);
 
-  // Tile Providers: Legitimate endpoints without watermarks
-  // 1. CARTO Basemaps (if API key provided) or standard OpenStreetMap (zero watermark)
-  const cartoApiKey =
-    process.env.NEXT_PUBLIC_CARTO_API_KEY ||
-    process.env.NEXT_PUBLIC_MAP_API_KEY ||
-    '';
+  // Basemap tile endpoints (Clean GIS raster sources without API key or watermark requirements)
+  const topoTileUrl =
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
+  const topoAttribution =
+    'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, METI, and the GIS User Community';
 
-  const standardTileUrl = cartoApiKey
-    ? `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?api_key=${cartoApiKey}`
-    : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const satelliteTileUrl =
+    'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  const satelliteAttribution =
+    'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community';
 
-  const standardAttribution = cartoApiKey
-    ? '&copy; <a href="https://carto.com/" target="_blank" rel="noreferrer">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>'
-    : '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
-
-  // 2. Esri World Imagery (Legitimate satellite layer for non-commercial/educational GIS)
-  // Expected structure: https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}
-  const satelliteTileUrl = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-  const satelliteAttribution = 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community';
+  const darkTileUrl = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png';
+  const darkAttribution =
+    '&copy; <a href="https://carto.com/" target="_blank" rel="noreferrer">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>';
 
   // 1. Initialize Leaflet Map on Mount
   useEffect(() => {
@@ -65,7 +68,7 @@ export function OperatorMap({
         mapInstanceRef.current = null;
       }
 
-      // Default center: Sierra National Forest (lat: 37.75, lng: -119.53)
+      // Sierra National Forest default center (lat: 37.75, lng: -119.53)
       const map = L.map(mapContainerRef.current, {
         center: [37.75, -119.53],
         zoom: 13,
@@ -73,14 +76,16 @@ export function OperatorMap({
         attributionControl: false,
       });
 
-      // Attribution control at bottom-right
+      // Bottom-right attribution
       L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 
-      // Add default tile layer
-      const tileLayer = L.tileLayer(standardTileUrl, {
+      // Bottom-left scale bar (metric)
+      L.control.scale({ position: 'bottomleft', metric: true, imperial: false }).addTo(map);
+
+      // Add primary vector tile layer (Esri Topo / Contour)
+      const tileLayer = L.tileLayer(topoTileUrl, {
         maxZoom: 19,
-        subdomains: cartoApiKey ? 'abcd' : 'abc',
-        attribution: standardAttribution,
+        attribution: topoAttribution,
       }).addTo(map);
 
       tileLayerRef.current = tileLayer;
@@ -88,6 +93,19 @@ export function OperatorMap({
       const markersGroup = L.layerGroup().addTo(map);
       mapInstanceRef.current = map;
       markersGroupRef.current = markersGroup;
+
+      // Track cursor coordinates & zoom level for tactical crosshair
+      map.on('mousemove', (e: any) => {
+        if (!isCancelled) {
+          setCursorCoords({ lat: e.latlng.lat, lng: e.latlng.lng });
+        }
+      });
+
+      map.on('zoomend', () => {
+        if (!isCancelled && mapInstanceRef.current) {
+          setCurrentZoom(mapInstanceRef.current.getZoom());
+        }
+      });
 
       setIsMapReady(true);
 
@@ -127,11 +145,10 @@ export function OperatorMap({
         mapInstanceRef.current = null;
       }
     };
-  }, [standardTileUrl, standardAttribution, cartoApiKey]);
+  }, [topoTileUrl, topoAttribution]);
 
-  // Handle Layer Switching (Standard Map vs Satellite)
-  // Ensures only ONE base layer is visible at a time
-  const switchLayer = async (layerType: 'map' | 'satellite') => {
+  // 2. Handle Layer Switching (Map / Satellite / Dark Canvas)
+  const switchLayer = useCallback(async (layerType: BasemapMode) => {
     if (!mapInstanceRef.current || activeLayer === layerType) return;
     const L = (await import('leaflet')).default;
     const map = mapInstanceRef.current;
@@ -143,27 +160,31 @@ export function OperatorMap({
       }
     });
 
+    let newLayer: any;
     if (layerType === 'satellite') {
-      const satLayer = L.tileLayer(satelliteTileUrl, {
+      newLayer = L.tileLayer(satelliteTileUrl, {
         maxZoom: 19,
         attribution: satelliteAttribution,
-        tms: false,
       }).addTo(map);
-      tileLayerRef.current = satLayer;
-    } else {
-      const mapLayer = L.tileLayer(standardTileUrl, {
+    } else if (layerType === 'dark') {
+      newLayer = L.tileLayer(darkTileUrl, {
         maxZoom: 19,
-        subdomains: cartoApiKey ? 'abcd' : 'abc',
-        attribution: standardAttribution,
+        subdomains: 'abcd',
+        attribution: darkAttribution,
       }).addTo(map);
-      tileLayerRef.current = mapLayer;
+    } else {
+      newLayer = L.tileLayer(topoTileUrl, {
+        maxZoom: 19,
+        attribution: topoAttribution,
+      }).addTo(map);
     }
 
+    tileLayerRef.current = newLayer;
     map.invalidateSize();
     setActiveLayer(layerType);
-  };
+  }, [activeLayer, satelliteTileUrl, satelliteAttribution, darkTileUrl, darkAttribution, topoTileUrl, topoAttribution]);
 
-  // 2. Render and update markers whenever nodes, gateways, alerts, or telemetry change
+  // 3. Render and update markers without resetting map viewport
   useEffect(() => {
     if (!isMapReady || !mapInstanceRef.current || !markersGroupRef.current) return;
 
@@ -187,15 +208,15 @@ export function OperatorMap({
 
       const group = markersGroupRef.current;
       group.clearLayers();
+      markersMapRef.current.clear();
 
       const allCoordinates: [number, number][] = [];
 
-      // A. Gateways (Square base station symbol)
+      // A. Gateways (Square base station symbol with clear GIS iconography)
       gateways.forEach((gw) => {
         const lat = Number(gw.latitude);
         const lng = Number(gw.longitude);
         if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
-          // Skip unlocated gateway - never synthesize coordinates
           return;
         }
         allCoordinates.push([lat, lng]);
@@ -205,18 +226,18 @@ export function OperatorMap({
           className: 'custom-gw-marker',
           html: `
             <div style="
-              width: 24px;
-              height: 24px;
-              background: #0f172a;
-              border: 2px solid ${isOnline ? '#0284c7' : '#64748b'};
-              border-radius: 4px;
+              width: 26px;
+              height: 26px;
+              background: #090d16;
+              border: 2px solid ${isOnline ? '#0ea5e9' : '#64748b'};
+              border-radius: 5px;
               display: flex;
               align-items: center;
               justify-content: center;
-              box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+              box-shadow: 0 2px 5px rgba(0,0,0,0.35);
               color: ${isOnline ? '#38bdf8' : '#94a3b8'};
             ">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/>
                 <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/>
                 <circle cx="12" cy="12" r="2"/>
@@ -226,50 +247,54 @@ export function OperatorMap({
             </div>
             <div style="
               position: absolute;
-              top: 26px;
+              top: 28px;
               left: 50%;
               transform: translateX(-50%);
-              background: #ffffff;
-              color: #0f172a;
-              border: 1px solid #cbd5e1;
-              border-radius: 3px;
-              font-size: 10px;
-              font-family: ui-sans-serif, system-ui, sans-serif;
-              font-weight: 600;
+              background: rgba(15, 23, 42, 0.9);
+              color: #38bdf8;
+              border: 1px solid rgba(56, 189, 248, 0.4);
+              border-radius: 2px;
+              font-size: 9px;
+              font-family: ui-monospace, monospace;
+              font-weight: 700;
               padding: 0 4px;
               white-space: nowrap;
-              box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+              box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+              pointer-events: none;
             ">
               ${gw.gateway_id}
             </div>
           `,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
-          popupAnchor: [0, -14],
+          iconSize: [26, 26],
+          iconAnchor: [13, 13],
+          popupAnchor: [0, -16],
         });
 
         const marker = L.marker([lat, lng], { icon: gwIcon });
         marker.bindPopup(`
-          <div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; color: #1e293b; min-width: 200px; line-height: 1.4;">
-            <div style="font-weight: 700; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin-bottom: 6px;">
-              Gateway: <span style="font-family: monospace;">${gw.gateway_id}</span>
+          <div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; color: #0f172a; min-width: 220px; line-height: 1.45;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 5px; margin-bottom: 6px;">
+              <span style="font-weight: 700; font-family: monospace; font-size: 13px;">${gw.gateway_id}</span>
+              <span style="background: ${isOnline ? '#16a34a' : '#dc2626'}; color: #fff; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700;">
+                ${gw.status}
+              </span>
             </div>
-            <div><strong>Name:</strong> ${gw.name}</div>
+            <div><strong>Station:</strong> ${gw.name}</div>
             <div><strong>Location:</strong> ${gw.location || 'Command Base'}</div>
-            <div><strong>Status:</strong> <span style="color: ${isOnline ? '#16a34a' : '#dc2626'}; font-weight: 600;">${gw.status}</span></div>
             <div><strong>Heartbeat:</strong> ${gw.last_heartbeat ? new Date(gw.last_heartbeat).toLocaleTimeString() : 'N/A'}</div>
-            <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Coords: ${lat.toFixed(5)}, ${lng.toFixed(5)}</div>
+            <div style="font-family: monospace; font-size: 10px; color: #475569; margin-top: 4px; border-top: 1px dashed #e2e8f0; padding-top: 4px;">
+              Coords: ${lat.toFixed(6)}°, ${lng.toFixed(6)}°
+            </div>
           </div>
         `);
         marker.addTo(group);
       });
 
-      // B. Sensor Nodes (Restrained circular marker)
+      // B. Sensor Nodes (Cartographic circular symbols with semantic status badges)
       nodes.forEach((node) => {
         const lat = Number(node.latitude);
         const lng = Number(node.longitude);
         if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
-          // Skip unlocated node - never synthesize coordinates
           return;
         }
         allCoordinates.push([lat, lng]);
@@ -280,76 +305,82 @@ export function OperatorMap({
         const isSelected = node.id === selectedNodeId;
         const latest = getLatestReading(node.id);
 
-        let bgColor = '#16a34a'; // Normal (Green)
-        let borderColor = '#15803d';
+        let bgColor = '#16a34a'; // Online (Green)
+        let borderColor = '#ffffff';
         let statusText = 'Online';
 
         if (isCritical) {
-          bgColor = '#dc2626'; // Active fire (Red)
-          borderColor = '#991b1b';
+          bgColor = '#dc2626'; // Active Fire (Red)
+          borderColor = '#ffffff';
           statusText = 'Active Fire';
-        } else if (isWarning) {
-          bgColor = '#d97706'; // Warning (Amber)
-          borderColor = '#b45309';
-          statusText = 'Warning';
-        } else if (health === 'STALE') {
-          bgColor = '#d97706';
-          borderColor = '#b45309';
-          statusText = 'Stale Link';
+        } else if (isWarning || health === 'STALE') {
+          bgColor = '#d97706'; // Warning / Stale (Amber)
+          statusText = health === 'STALE' ? 'Stale Link' : 'Elevated';
         } else if (health === 'REGISTERED') {
-          bgColor = '#64748b'; // Neutral Slate
-          borderColor = '#475569';
-          statusText = 'Registered (Standby)';
+          bgColor = '#64748b'; // Registered Standby (Slate)
+          statusText = 'Standby';
         } else if (health === 'OFFLINE') {
-          bgColor = '#334155'; // Darker Slate
-          borderColor = '#1e293b';
+          bgColor = '#334155'; // Offline / Link Lost (Dark Slate)
           statusText = 'Link Lost';
         }
 
-        const nodeShortId = node.id.length > 8 ? node.id.slice(-4) : node.id;
+        // Clean station numbering badge (e.g. 01, 02, T1)
+        const nodeBadge = (() => {
+          if (node.id.includes('-')) {
+            const parts = node.id.split('-');
+            const last = parts[parts.length - 1];
+            if (/^\d+$/.test(last)) return last.padStart(2, '0');
+          }
+          if (node.id.startsWith('1_')) return 'T1';
+          const match = node.id.match(/\d+/);
+          return match ? match[0].padStart(2, '0') : node.id.slice(0, 2).toUpperCase();
+        })();
+
         const nodeIcon = L.divIcon({
           className: 'custom-node-marker',
           html: `
             <div style="
-              width: ${isSelected ? '26px' : '22px'};
-              height: ${isSelected ? '26px' : '22px'};
+              width: ${isSelected ? '28px' : '22px'};
+              height: ${isSelected ? '28px' : '22px'};
               background: ${bgColor};
-              border: 2px solid ${isSelected ? '#0284c7' : '#ffffff'};
+              border: ${isSelected ? '3px solid #38bdf8' : '2px solid #ffffff'};
               border-radius: 50%;
               display: flex;
               align-items: center;
               justify-content: center;
-              box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+              box-shadow: ${isSelected ? '0 0 0 4px rgba(56, 189, 248, 0.4), 0 2px 6px rgba(0,0,0,0.4)' : '0 1px 4px rgba(0,0,0,0.3)'};
               color: #ffffff;
-              font-size: 10px;
-              font-family: ui-sans-serif, system-ui, sans-serif;
+              font-size: ${isSelected ? '11px' : '10px'};
+              font-family: ui-monospace, monospace;
               font-weight: 700;
               cursor: pointer;
+              transition: all 0.15s ease;
             ">
-              ${nodeShortId}
+              ${nodeBadge}
             </div>
             <div style="
               position: absolute;
-              top: ${isSelected ? '28px' : '24px'};
+              top: ${isSelected ? '30px' : '24px'};
               left: 50%;
               transform: translateX(-50%);
-              background: #ffffff;
-              color: #0f172a;
-              border: 1px solid ${isSelected ? '#0284c7' : '#cbd5e1'};
-              border-radius: 3px;
-              font-size: 10px;
-              font-family: ui-sans-serif, system-ui, sans-serif;
-              font-weight: 600;
+              background: rgba(15, 23, 42, 0.9);
+              color: #f8fafc;
+              border: 1px solid ${isSelected ? '#38bdf8' : 'rgba(148, 163, 184, 0.4)'};
+              border-radius: 2px;
+              font-size: 9px;
+              font-family: ui-monospace, monospace;
+              font-weight: 700;
               padding: 0 4px;
               white-space: nowrap;
-              box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+              box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+              pointer-events: none;
             ">
               ${node.id}
             </div>
           `,
-          iconSize: [26, 26],
-          iconAnchor: [13, 13],
-          popupAnchor: [0, -14],
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+          popupAnchor: [0, -16],
         });
 
         const marker = L.marker([lat, lng], { icon: nodeIcon });
@@ -357,31 +388,32 @@ export function OperatorMap({
         const tempStr = latest && Number.isFinite(latest.temperature) ? `${latest.temperature.toFixed(1)} °C` : 'N/A';
         const humStr = latest && Number.isFinite(latest.humidity) ? `${latest.humidity.toFixed(1)} %` : 'N/A';
         const smokeStr = latest && latest.smokeAdc !== undefined ? `${latest.smokeAdc} ADC` : 'N/A';
-        const flameStr = latest ? (latest.flameDetected ? 'Combustion Detected' : `Clear (${latest.flameRaw} ADC)`) : 'N/A';
+        const flameStr = latest ? (latest.flameDetected ? '🔥 FLAME DETECTED' : `Clear (${latest.flameRaw} ADC)`) : 'N/A';
         const rssiStr = latest && Number.isFinite(latest.rssi) ? `${latest.rssi.toFixed(0)} dBm` : 'N/A';
         const snrStr = latest && Number.isFinite(latest.snr) ? `${latest.snr.toFixed(1)} dB` : 'N/A';
         const seqStr = latest?.packetSequence !== undefined ? `#${latest.packetSequence}` : 'N/A';
         const lastRecv = latest ? new Date(latest.timestamp).toLocaleTimeString() : (node.lastTelemetryAt ? new Date(node.lastTelemetryAt).toLocaleTimeString() : 'Never');
 
         marker.bindPopup(`
-          <div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; color: #1e293b; min-width: 220px; line-height: 1.4;">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin-bottom: 6px;">
-              <span style="font-weight: 700; font-family: monospace;">${node.id}</span>
-              <span style="background: ${bgColor}; color: #ffffff; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 600;">
+          <div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; color: #0f172a; min-width: 230px; line-height: 1.45;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 5px; margin-bottom: 6px;">
+              <span style="font-weight: 700; font-family: monospace; font-size: 13px;">${node.id}</span>
+              <span style="background: ${bgColor}; color: #ffffff; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700;">
                 ${statusText}
               </span>
             </div>
-            <div><strong>Name:</strong> ${node.name}</div>
-            <div><strong>Location:</strong> ${node.sector} (${node.elevationMeters}m)</div>
+            <div><strong>Station:</strong> ${node.name}</div>
+            <div><strong>Sector:</strong> ${node.sector} (${node.elevationMeters}m elev)</div>
             <div><strong>Gateway:</strong> <span style="font-family: monospace;">${node.gatewayId || 'None'}</span></div>
-            <div style="border-top: 1px solid #f1f5f9; margin-top: 6px; padding-top: 6px;">
-              <div><strong>Temperature:</strong> ${tempStr}</div>
-              <div><strong>Humidity:</strong> ${humStr}</div>
-              <div><strong>Smoke ADC:</strong> ${smokeStr}</div>
-              <div><strong>Flame:</strong> <span style="color: ${latest?.flameDetected ? '#dc2626' : '#16a34a'}; font-weight: 600;">${flameStr}</span></div>
-              <div><strong>Signal:</strong> ${rssiStr} / ${snrStr}</div>
-              <div><strong>Sequence:</strong> ${seqStr}</div>
-              <div><strong>Last Received:</strong> ${lastRecv}</div>
+            <div style="border-top: 1px solid #e2e8f0; margin-top: 6px; padding-top: 6px; font-family: ui-monospace, monospace; font-size: 11px;">
+              <div>Temp / Humidity: <strong>${tempStr}</strong> / <strong>${humStr}</strong></div>
+              <div>Smoke: <strong>${smokeStr}</strong></div>
+              <div style="color: ${latest?.flameDetected ? '#dc2626' : '#16a34a'}; font-weight: 700;">Flame: ${flameStr}</div>
+              <div>LoRa Link: <strong>${rssiStr}</strong> (SNR: ${snrStr})</div>
+              <div>Sequence: <strong>${seqStr}</strong> | Recv: ${lastRecv}</div>
+            </div>
+            <div style="font-family: monospace; font-size: 10px; color: #475569; margin-top: 5px; border-top: 1px dashed #cbd5e1; padding-top: 4px;">
+              GPS: ${lat.toFixed(6)}°, ${lng.toFixed(6)}°
             </div>
           </div>
         `);
@@ -391,9 +423,10 @@ export function OperatorMap({
         });
 
         marker.addTo(group);
+        markersMapRef.current.set(node.id, marker);
       });
 
-      // C. Active Incident Rings (Clean radius around incident node)
+      // C. Active Incident Threat Radii (Clean 300m fire buffer with dashed ring)
       const activeIncidents = alerts.filter((a) => a.status === 'ACTIVE');
       activeIncidents.forEach((inc) => {
         const incNode = nodes.find((n) => n.id === inc.nodeId);
@@ -404,18 +437,19 @@ export function OperatorMap({
           L.circle([lat, lng], {
             color: '#dc2626',
             fillColor: '#ef4444',
-            fillOpacity: 0.15,
+            fillOpacity: 0.18,
             radius: 300,
-            weight: 1.5,
-            dashArray: '4, 4',
+            weight: 2,
+            dashArray: '5, 5',
           }).addTo(group);
         }
       });
 
-      // Fit bounds if coordinates exist and first render
-      if (allCoordinates.length > 0 && mapInstanceRef.current) {
+      // 🛡️ CRITICAL FIX: Fit bounds ONLY on initial load. NEVER hijack viewport on telemetry updates!
+      if (!hasFittedInitialBoundsRef.current && allCoordinates.length > 0 && mapInstanceRef.current) {
         const bounds = L.latLngBounds(allCoordinates);
-        mapInstanceRef.current.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+        mapInstanceRef.current.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+        hasFittedInitialBoundsRef.current = true;
       }
     }
 
@@ -426,7 +460,36 @@ export function OperatorMap({
     };
   }, [isMapReady, nodes, gateways, alerts, telemetry, selectedNodeId, onSelectNode]);
 
-  // Center on fleet bounds (only registered coordinates, default overview if empty)
+  // 4. Smooth Spatial FlyTo when selectedNodeId changes
+  useEffect(() => {
+    if (!mapInstanceRef.current || !selectedNodeId) return;
+    if (prevSelectedNodeIdRef.current === selectedNodeId) return;
+    prevSelectedNodeIdRef.current = selectedNodeId;
+
+    const targetNode = nodes.find((n) => n.id === selectedNodeId);
+    if (targetNode && Number.isFinite(targetNode.latitude) && Number.isFinite(targetNode.longitude)) {
+      const lat = Number(targetNode.latitude);
+      const lng = Number(targetNode.longitude);
+      if (lat !== 0 || lng !== 0) {
+        const currentZ = mapInstanceRef.current.getZoom();
+        const targetZ = Math.max(currentZ, 14);
+        mapInstanceRef.current.flyTo([lat, lng], targetZ, {
+          duration: 0.7,
+          easeLinearity: 0.25,
+        });
+
+        // Open marker popup automatically on focus
+        const marker = markersMapRef.current.get(selectedNodeId);
+        if (marker) {
+          setTimeout(() => {
+            if (marker.openPopup) marker.openPopup();
+          }, 750);
+        }
+      }
+    }
+  }, [selectedNodeId, nodes]);
+
+  // Center on fleet bounds upon explicit operator click
   const handleCenterFleet = async () => {
     if (!mapInstanceRef.current) return;
     const L = (await import('leaflet')).default;
@@ -450,14 +513,12 @@ export function OperatorMap({
 
     if (coords.length > 0) {
       const bounds = L.latLngBounds(coords);
-      mapInstanceRef.current.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+      mapInstanceRef.current.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
     } else {
-      // Default overview viewport when zero localized hardware exists
       mapInstanceRef.current.setView([37.75, -119.53], 13);
     }
   };
 
-  // Zoom controls
   const handleZoomIn = () => {
     if (mapInstanceRef.current) mapInstanceRef.current.zoomIn();
   };
@@ -466,100 +527,134 @@ export function OperatorMap({
     if (mapInstanceRef.current) mapInstanceRef.current.zoomOut();
   };
 
-  const hasActiveFire = alerts.some((a) => a.status === 'ACTIVE' && a.severity === 'CRITICAL');
-
   return (
-    <div className="relative w-full h-full min-h-[280px] bg-slate-100 overflow-hidden select-none">
-      {/* Map DOM Container */}
+    <div className="relative w-full h-full min-h-[300px] bg-slate-100 overflow-hidden select-none">
+      {/* Map DOM Canvas */}
       <div
         ref={mapContainerRef}
         className="w-full h-full z-0"
         style={{ width: '100%', height: '100%' }}
       />
 
-      {/* Top Left: Clean Map Layer Switcher [Map] [Satellite] */}
-      <div className="absolute top-2.5 left-2.5 z-10 bg-white/95 border border-slate-300 rounded p-0.5 flex items-center gap-0.5 text-xs font-medium shadow-xs">
+      {/* Top Left: 3-Way Tactical Basemap Switcher */}
+      <div className="absolute top-2.5 left-2.5 z-10 bg-white/95 border border-slate-300 rounded p-0.5 flex items-center gap-0.5 text-xs font-medium shadow-sm">
         <button
           onClick={() => switchLayer('map')}
           className={`px-2.5 py-1 rounded-xs transition-colors flex items-center gap-1.5 ${
             activeLayer === 'map'
-              ? 'bg-slate-900 text-white font-semibold'
+              ? 'bg-slate-900 text-white font-semibold shadow-xs'
               : 'text-slate-700 hover:bg-slate-100'
           }`}
-          title="Standard Map Layer"
+          title="Vector Topographic / Street Map"
         >
           <MapIcon className="w-3.5 h-3.5" />
-          <span>Map</span>
+          <span>Topo</span>
         </button>
+
         <button
           onClick={() => switchLayer('satellite')}
           className={`px-2.5 py-1 rounded-xs transition-colors flex items-center gap-1.5 ${
             activeLayer === 'satellite'
-              ? 'bg-slate-900 text-white font-semibold'
+              ? 'bg-slate-900 text-white font-semibold shadow-xs'
               : 'text-slate-700 hover:bg-slate-100'
           }`}
-          title="Satellite Imagery (Esri World Imagery)"
+          title="Satellite Aerial Imagery (Esri World Imagery)"
         >
           <Globe className="w-3.5 h-3.5" />
           <span>Satellite</span>
         </button>
+
+        <button
+          onClick={() => switchLayer('dark')}
+          className={`px-2.5 py-1 rounded-xs transition-colors flex items-center gap-1.5 ${
+            activeLayer === 'dark'
+              ? 'bg-slate-900 text-white font-semibold shadow-xs'
+              : 'text-slate-700 hover:bg-slate-100'
+          }`}
+          title="Dark Canvas (Night Operations)"
+        >
+          <Moon className="w-3.5 h-3.5" />
+          <span>Night Ops</span>
+        </button>
       </div>
 
-      {/* Top Right: Minimal Controls (Zoom & Center Fleet) */}
+      {/* Top Right: Zoom & Center Fleet Controls */}
       <div className="absolute top-2.5 right-2.5 z-10 flex flex-col gap-1.5">
-        <div className="bg-white/95 border border-slate-300 rounded flex flex-col overflow-hidden text-slate-700 shadow-xs">
+        <div className="bg-white/95 border border-slate-300 rounded flex flex-col overflow-hidden text-slate-700 shadow-sm">
           <button
             onClick={handleZoomIn}
-            className="px-2.5 py-1.5 hover:bg-slate-100 border-b border-slate-200 text-xs font-bold"
+            className="p-1.5 hover:bg-slate-100 border-b border-slate-200 text-slate-800 transition-colors"
             title="Zoom In"
+            aria-label="Zoom in"
           >
-            +
+            <ZoomIn className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={handleZoomOut}
-            className="px-2.5 py-1.5 hover:bg-slate-100 text-xs font-bold"
+            className="p-1.5 hover:bg-slate-100 text-slate-800 transition-colors"
             title="Zoom Out"
+            aria-label="Zoom out"
           >
-            -
+            <ZoomOut className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <button
           onClick={handleCenterFleet}
-          className="px-2.5 py-1.5 rounded bg-white/95 border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs"
-          title="Center map on all registered fleet devices"
+          className="px-2.5 py-1.5 rounded bg-white/95 border border-slate-300 text-slate-800 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-sm"
+          title="Center map on all registered edge hardware"
         >
-          <Crosshair className="w-3.5 h-3.5 text-slate-600" />
-          <span className="hidden sm:inline">Center Fleet</span>
+          <Crosshair className="w-3.5 h-3.5 text-slate-700" />
+          <span className="hidden sm:inline">Fit Fleet</span>
         </button>
       </div>
 
-      {/* Bottom Left: Restrained Operational Tactical Legend */}
-      <div className="absolute bottom-2.5 left-2.5 z-10 bg-white/95 border border-slate-300 rounded p-2 text-[11px] text-slate-700 space-y-1 shadow-xs">
-        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">Tactical Map Legend</div>
+      {/* Bottom Left: Tactical GIS Map Legend */}
+      <div className="absolute bottom-2.5 left-2.5 z-10 bg-white/95 border border-slate-300 rounded p-2 text-[11px] text-slate-800 space-y-1 shadow-sm">
+        <div className="text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-0.5">
+          GIS Tactical Legend
+        </div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-          <span>Online (Reporting)</span>
+          <span className="font-medium">Online (Reporting)</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-amber-600 inline-block"></span>
-          <span>Warning / Stale Link</span>
+          <span className="font-medium">Warning / Stale Link</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-red-600 inline-block"></span>
-          <span>Active Fire Alert</span>
+          <span className="font-bold text-red-700">Active Fire Alert</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block"></span>
-          <span>Registered (Standby)</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-slate-800 inline-block"></span>
-          <span>Link Lost</span>
+          <span>Standby / Awaiting Link</span>
         </div>
         <div className="flex items-center gap-2 pt-0.5 border-t border-slate-200">
           <span className="w-2.5 h-2.5 rounded-xs bg-slate-900 border border-sky-400 inline-block"></span>
-          <span>Gateway Station</span>
+          <span className="font-medium">LoRa Base Gateway</span>
+        </div>
+      </div>
+
+      {/* Bottom Center: Real-time Cursor Coordinates & Zoom Meter */}
+      <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 hidden md:flex items-center gap-3 bg-slate-900/90 text-slate-200 border border-slate-800 px-3 py-1 rounded font-mono text-[10px] shadow-sm backdrop-blur-xs">
+        <div>
+          <span>Lat: </span>
+          <span className="text-white font-semibold tabular-nums">
+            {cursorCoords ? cursorCoords.lat.toFixed(5) : '37.75000'}°
+          </span>
+        </div>
+        <span className="text-slate-600">|</span>
+        <div>
+          <span>Lon: </span>
+          <span className="text-white font-semibold tabular-nums">
+            {cursorCoords ? cursorCoords.lng.toFixed(5) : '-119.53000'}°
+          </span>
+        </div>
+        <span className="text-slate-600">|</span>
+        <div>
+          <span>Zoom: </span>
+          <span className="text-amber-400 font-semibold tabular-nums">{currentZoom}</span>
         </div>
       </div>
     </div>

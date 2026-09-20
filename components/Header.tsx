@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Flame, Volume2, VolumeX, RefreshCw, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { Flame, Volume2, VolumeX, RefreshCw, AlertTriangle, ShieldCheck, Sun, Moon } from 'lucide-react';
 import { SystemStats } from '@/lib/types';
 
 export type DashboardTab = 'operations' | 'telemetry' | 'system' | 'overview' | 'incidents' | 'devices';
@@ -13,6 +13,8 @@ interface HeaderProps {
   isRealtimeConnected: boolean;
   lastTelemetryAt: Date | null;
   onRefresh: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: (theme: 'light' | 'dark') => void;
 }
 
 export function Header({
@@ -22,10 +24,25 @@ export function Header({
   isRealtimeConnected,
   lastTelemetryAt,
   onRefresh,
+  theme: controlledTheme,
+  onToggleTheme,
 }: HeaderProps) {
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<string>('');
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [internalTheme, setInternalTheme] = useState<'light' | 'dark'>('light');
+
+  const currentTheme = controlledTheme !== undefined ? controlledTheme : internalTheme;
+
+  const handleToggleTheme = (newTheme: 'light' | 'dark') => {
+    if (onToggleTheme) {
+      onToggleTheme(newTheme);
+    } else {
+      setInternalTheme(newTheme);
+      document.documentElement.setAttribute('data-theme', newTheme);
+      document.documentElement.classList.toggle('dark', newTheme === 'dark');
+    }
+  };
 
   // Live operational UTC clock
   useEffect(() => {
@@ -40,9 +57,10 @@ export function Header({
   }, []);
 
   const toggleMute = () => {
-    setIsMuted(!isMuted);
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
     import('@/lib/audio').then(({ soundManager }) => {
-      soundManager.setMuted(!isMuted);
+      soundManager.setMuted(nextMuted);
     });
   };
 
@@ -56,7 +74,6 @@ export function Header({
   const activeIncidents = stats?.activeIncidents || 0;
   const hasFire = criticalCount > 0;
 
-  // Normalize active tab to 3 primary views
   const currentTab: 'operations' | 'telemetry' | 'system' =
     activeTab === 'telemetry' ? 'telemetry' :
     activeTab === 'system' || activeTab === 'devices' || activeTab === 'hardware' || activeTab === 'schema' ? 'system' :
@@ -65,31 +82,58 @@ export function Header({
   return (
     <header className="h-11 bg-slate-950 border-b border-slate-800 text-slate-100 flex items-center justify-between px-3 sm:px-4 shrink-0 z-30 select-none text-xs">
       {/* Left: Organization & EOC Station Identity */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
         <div className="w-6 h-6 rounded bg-slate-800 border border-slate-700 text-amber-400 flex items-center justify-center shrink-0">
           <Flame className="w-3.5 h-3.5" />
         </div>
         <div className="flex items-center gap-2">
           <span className="font-bold tracking-tight text-white uppercase text-[12px]">
-            Wildfire Operations Center
+            Wildfire EOC
           </span>
-          <span className="text-slate-600 font-normal">|</span>
+          <span className="text-slate-600 font-normal hidden xs:inline">|</span>
           <span className="hidden sm:inline text-slate-400 text-[11px] font-medium">
-            Field Monitoring
+            Operations Center
           </span>
+        </div>
+
+        {/* 🚨 Mobile Threat Indicator: Always Visible on Small Viewports */}
+        <div className="flex md:hidden items-center ml-1">
+          {hasFire ? (
+            <div 
+              role="alert"
+              className="flex items-center gap-1 px-2 py-0.5 rounded bg-red-600 text-white font-bold text-[10px] animate-pulse"
+              aria-label={`${criticalCount} Critical Fire Incidents Active`}
+            >
+              <AlertTriangle className="w-3 h-3 shrink-0" />
+              <span>FIRE ({criticalCount})</span>
+            </div>
+          ) : activeIncidents > 0 ? (
+            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-600 text-white font-semibold text-[10px]">
+              <AlertTriangle className="w-3 h-3 shrink-0" />
+              <span>ALERT ({activeIncidents})</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-800 text-emerald-400 font-medium text-[10px]">
+              <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+              <span>OK</span>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Center: Live Threat Condition & Operational Indicators */}
+      {/* Center: Live Threat Condition & Stream Diagnostics (Tablet / Desktop) */}
       <div className="hidden md:flex items-center gap-4 lg:gap-6 text-[11px]">
-        {/* Threat Condition */}
+        {/* Threat Condition Banner */}
         {hasFire ? (
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-950 border border-red-700 text-red-300 font-bold tracking-wide">
+          <div 
+            role="alert"
+            className="flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-red-950 border border-red-600 text-red-200 font-bold tracking-wide animate-pulse"
+          >
             <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />
             <span>CRITICAL FIRE ALERT ({criticalCount})</span>
           </div>
         ) : activeIncidents > 0 ? (
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700 text-amber-300 font-semibold">
+          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-amber-950/80 border border-amber-600 text-amber-200 font-semibold">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>ELEVATED THREAT ({activeIncidents})</span>
           </div>
@@ -101,22 +145,22 @@ export function Header({
           </div>
         )}
 
-        {/* Stream Heartbeat */}
+        {/* Real-time Stream Heartbeat */}
         <div className="flex items-center gap-1.5 text-slate-400">
           <span className={`w-2 h-2 rounded-full inline-block shrink-0 ${
             isRealtimeConnected ? 'bg-emerald-400' : 'bg-amber-400'
           }`} />
           <span>Stream:</span>
           <span className="text-slate-200 font-mono font-medium">
-            {isRealtimeConnected ? 'Live' : 'Direct DB'}
+            {isRealtimeConnected ? 'Live Realtime' : 'Database Fetch'}
           </span>
         </div>
 
         {/* Last Packet Receipt */}
         <div className="flex items-center gap-1.5 text-slate-400">
-          <span>Last Update:</span>
-          <span className="text-slate-200 font-mono font-medium">
-            {lastTelemetryAt ? lastTelemetryAt.toLocaleTimeString() : 'None'}
+          <span>Packet:</span>
+          <span className="text-slate-200 font-mono font-medium tabular-nums">
+            {lastTelemetryAt ? lastTelemetryAt.toLocaleTimeString() : 'Awaiting'}
           </span>
         </div>
 
@@ -124,68 +168,112 @@ export function Header({
         {currentTime && (
           <div className="hidden xl:flex items-center gap-1.5 text-slate-400">
             <span>Clock:</span>
-            <span className="text-slate-200 font-mono tracking-wider font-semibold">{currentTime}</span>
+            <span className="text-slate-200 font-mono tracking-wider font-semibold tabular-nums">
+              {currentTime}
+            </span>
           </div>
         )}
       </div>
 
-      {/* Right: Audio Siren, Refresh & Primary View Switcher */}
+      {/* Right: Theme Toggle, Audio Siren, Refresh & View Switcher */}
       <div className="flex items-center gap-2 shrink-0">
+        {/* Day / Night Theme Switcher */}
+        <div 
+          className="flex items-center bg-slate-900 border border-slate-800 rounded p-0.5" 
+          role="radiogroup" 
+          aria-label="Workstation visual theme"
+        >
+          <button
+            onClick={() => handleToggleTheme('light')}
+            className={`p-1 rounded transition-colors ${
+              currentTheme === 'light'
+                ? 'bg-slate-700 text-amber-300 shadow-xs'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            role="radio"
+            aria-checked={currentTheme === 'light'}
+            title="Day Mode (Light)"
+            aria-label="Switch to Day Mode"
+          >
+            <Sun className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => handleToggleTheme('dark')}
+            className={`p-1 rounded transition-colors ${
+              currentTheme === 'dark'
+                ? 'bg-slate-700 text-sky-300 shadow-xs'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            role="radio"
+            aria-checked={currentTheme === 'dark'}
+            title="Night Mode (Dark)"
+            aria-label="Switch to Night Mode"
+          >
+            <Moon className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
         {/* Siren Mute Toggle */}
         <button
           onClick={toggleMute}
           title={isMuted ? 'Unmute Emergency Siren' : 'Mute Emergency Siren'}
-          className={`p-1.5 rounded border transition-colors ${
+          className={`p-1.5 rounded border transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-500 ${
             isMuted
               ? 'border-slate-800 text-slate-500 hover:text-slate-300 hover:bg-slate-900'
               : 'border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
           }`}
-          aria-label={isMuted ? 'Unmute emergency audio' : 'Mute emergency audio'}
+          aria-label={isMuted ? 'Unmute emergency siren audio' : 'Mute emergency siren audio'}
         >
           {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
         </button>
 
-        {/* Refresh Trigger */}
+        {/* Manual Refresh Trigger */}
         <button
           onClick={handleRefreshClick}
-          title="Refresh telemetry stream and device states"
-          className="p-1.5 rounded border border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
+          title="Force refresh database telemetry and alerts"
+          className="p-1.5 rounded border border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-500"
           aria-label="Refresh telemetry data"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-white' : 'text-slate-400'}`} />
         </button>
 
-        {/* Three Primary Views Segmented Control */}
-        <nav className="flex items-center bg-slate-900 border border-slate-800 rounded p-0.5 gap-0.5 text-[11px]" aria-label="Main Navigation">
+        {/* Primary Views Segmented Control */}
+        <nav 
+          className="flex items-center bg-slate-900 border border-slate-800 rounded p-0.5 gap-0.5 text-[11px]" 
+          aria-label="Operations Navigation"
+        >
           <button
             onClick={() => setActiveTab('operations')}
-            className={`px-2.5 py-1 rounded transition-colors font-medium ${
+            className={`px-2.5 py-1 rounded transition-colors font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-500 ${
               currentTab === 'operations'
-                ? 'bg-slate-700 text-white font-semibold'
+                ? 'bg-slate-700 text-white font-semibold shadow-xs'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
+            aria-current={currentTab === 'operations' ? 'page' : undefined}
           >
             Operations
           </button>
 
           <button
             onClick={() => setActiveTab('telemetry')}
-            className={`px-2.5 py-1 rounded transition-colors font-medium ${
+            className={`px-2.5 py-1 rounded transition-colors font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-500 ${
               currentTab === 'telemetry'
-                ? 'bg-slate-700 text-white font-semibold'
+                ? 'bg-slate-700 text-white font-semibold shadow-xs'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
+            aria-current={currentTab === 'telemetry' ? 'page' : undefined}
           >
             Telemetry
           </button>
 
           <button
             onClick={() => setActiveTab('system')}
-            className={`px-2.5 py-1 rounded transition-colors font-medium ${
+            className={`px-2.5 py-1 rounded transition-colors font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-500 ${
               currentTab === 'system'
-                ? 'bg-slate-700 text-white font-semibold'
+                ? 'bg-slate-700 text-white font-semibold shadow-xs'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
+            aria-current={currentTab === 'system' ? 'page' : undefined}
           >
             System
           </button>

@@ -812,7 +812,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
                                     {node.name}
                                   </span>
                                 </div>
-                                <span className={`px-1.5 py-0.2 rounded text-[10px] uppercase font-semibold border shrink-0 ${getNodeStatusBadge(node.status)}`}>
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] uppercase font-semibold border shrink-0 ${getNodeStatusBadge(node.status)}`}>
                                   {node.status}
                                 </span>
                               </div>

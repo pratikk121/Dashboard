@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { EdgeNode, TelemetryReading, IncidentAlert, GatewayWithNodes } from '@/lib/types';
 import { DeviceHealthState } from '@/lib/hooks/useRealtimeDashboard';
@@ -53,10 +53,17 @@ export function OperatorDashboard({
   const [mobilePane, setMobilePane] = useState<'map' | 'rail'>('map');
   const [isDockCollapsed, setIsDockCollapsed] = useState<boolean>(false);
 
+  // Auto-collapse bottom fleet matrix on mobile viewports (<1024px) to maximize map viewport
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setIsDockCollapsed(true);
+    }
+  }, []);
+
   const activeAlerts = alerts.filter((a) => a.status === 'ACTIVE');
 
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden bg-slate-100">
+    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden bg-slate-100 dark:bg-[#090d16]">
       {/* Mobile / Tablet Segment Switcher (<1024px only) */}
       <div className="lg:hidden h-8 bg-slate-900 text-slate-200 flex items-center justify-between px-3 shrink-0 text-xs border-b border-slate-800">
         <div className="flex items-center gap-2">
@@ -78,7 +85,7 @@ export function OperatorDashboard({
             <Cpu className="w-3.5 h-3.5" />
             <span>Incidents &amp; Node</span>
             {activeAlerts.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-xs bg-red-600 text-white text-[9px] font-bold">
+              <span className="px-1.5 py-0.5 rounded-xs bg-red-600 text-white text-[9px] font-bold">
                 {activeAlerts.length}
               </span>
             )}
@@ -103,7 +110,7 @@ export function OperatorDashboard({
         </div>
 
         {/* Right: Operational Incident Rail & Selected Node Inspector (30% on desktop) */}
-        <div className={`lg:w-[32%] lg:min-w-[340px] lg:max-w-[420px] h-full flex flex-col border-t lg:border-t-0 lg:border-l border-slate-200 bg-white min-h-0 overflow-hidden ${
+        <div className={`lg:w-[32%] lg:min-w-[340px] lg:max-w-[420px] h-full flex flex-col border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] min-h-0 overflow-hidden ${
           mobilePane === 'map' ? 'hidden lg:flex' : 'flex'
         }`}>
           {/* Top of rail: Incident Triage */}

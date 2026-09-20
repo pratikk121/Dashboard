@@ -495,7 +495,7 @@ export function SchemaViewer() {
                         <td className="py-2 px-3 font-mono text-slate-600">{col.type}</td>
                         <td className="py-2 px-3 font-mono">
                           {col.key && (
-                            <span className="px-1.5 py-0.2 rounded bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-[10px]">
                               {col.key}
                             </span>
                           )}

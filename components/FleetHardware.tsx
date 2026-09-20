@@ -267,7 +267,7 @@ export function FleetHardware({
                           >
                             {n.name}
                           </button>
-                          <span className="text-[11px] font-mono px-1.5 py-0.2 rounded bg-slate-100 border border-slate-200 text-slate-700">
+                          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
                             {n.id}
                           </span>
                         </div>

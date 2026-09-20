@@ -8,4 +8,4 @@ coverage/
 !.env.example
 .agents/
 skills-lock.json
-
+qa_screenshots/

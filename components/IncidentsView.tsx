@@ -127,7 +127,7 @@ export function IncidentsView({
           >
             <span>Active</span>
             {activeAlerts.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded text-[10px] bg-red-600 text-white font-bold">
+              <span className="px-1.5 py-0.5 rounded text-[10px] bg-red-600 text-white font-bold">
                 {activeAlerts.length}
               </span>
             )}
