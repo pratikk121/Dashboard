@@ -451,7 +451,7 @@ class TestDirectSupabaseRowFormatting(unittest.TestCase):
         self.assertFalse(row["flame_detected"])
         self.assertEqual(row["rssi"], -72.5)
         self.assertEqual(row["snr"], 8.0)
-        self.assertIsNone(row["battery_voltage"])  # Strict no-battery fabrication
+        self.assertNotIn("battery_voltage", row)  # Strict no-battery fabrication (telemetry schema has no battery)
         self.assertEqual(row["packet_sequence"], 10)
 
     def test_flame_threshold_overrides_alert(self):

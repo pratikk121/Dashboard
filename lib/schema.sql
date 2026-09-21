@@ -227,7 +227,7 @@ BEGIN
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- 6b. DATABASE INTEGRITY TRIGGER: VERIFY TELEMETRY GATEWAY ASSIGNMENT
 CREATE OR REPLACE FUNCTION fn_verify_telemetry_gateway()
@@ -246,7 +246,7 @@ BEGIN
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 DROP TRIGGER IF EXISTS trg_verify_telemetry_gateway ON telemetry;
 CREATE TRIGGER trg_verify_telemetry_gateway

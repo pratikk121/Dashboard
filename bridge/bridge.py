@@ -298,7 +298,6 @@ def format_supabase_row(packet: Dict[str, Any]) -> Dict[str, Any]:
         "packet_sequence": int(seq) if seq is not None else None,
         "device_timestamp_ms": int(payload.get("timestamp_ms", 0)) if payload.get("timestamp_ms") is not None else None,
         "gateway_received_ms": int(packet.get("gateway_received_ms", 0)) if packet.get("gateway_received_ms") is not None else None,
-        "battery_voltage": None,  # Continuous 5V rail; no fabricated voltage
         "raw_payload": json.dumps(packet),
     }
 
