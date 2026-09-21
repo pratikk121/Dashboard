@@ -1,3 +1,11 @@
+---
+title: "Master Setup Guide: Hardware, Supabase, & Wildfire Dashboard"
+author: "Devlogic Systems EOC Engineering Team"
+date: "2026"
+geometry: margin=1in
+output: pdf_document
+---
+
 # Master Setup Guide: Hardware, Supabase, & Wildfire Dashboard
 
 Welcome to the **Wildfire Operations Center (EOC)** deployment manual. This document is a complete, beginner-friendly, step-by-step guide to assembling your physical edge nodes, configuring the LoRa gateway, connecting Supabase cloud database, and linking live telemetry to the workstation dashboard.
@@ -6,26 +14,29 @@ Welcome to the **Wildfire Operations Center (EOC)** deployment manual. This docu
 
 ## Table of Contents
 1. [What to Buy (Bill of Materials)](#1-what-to-buy-bill-of-materials)
-2. [Hardware Pinout & Wiring Connections](#2-hardware-pinout--wiring-connections)
-3. [Flashing Firmware to the ESP32s](#3-flashing-firmware-to-the-esp32s)
-4. [Setting Up & Connecting Supabase Database](#4-setting-up--connecting-supabase-database)
-5. [Configuring & Running the Dashboard](#5-configuring--running-the-dashboard)
-6. [Configuring & Running the Python Serial Bridge](#6-configuring--running-the-python-serial-bridge)
-7. [End-to-End Testing & Fire Simulation](#7-end-to-end-testing--fire-simulation)
-8. [Troubleshooting & Common Pitfalls](#8-troubleshooting--common-pitfalls)
+2. [Power Architecture & Solar Subsystem](#2-power-architecture--solar-subsystem)
+3. [Hardware Pinout & Wiring Connections](#3-hardware-pinout--wiring-connections)
+4. [Flashing Firmware to the ESP32s](#4-flashing-firmware-to-the-esp32s)
+5. [Setting Up & Connecting Supabase Database](#5-setting-up--connecting-supabase-database)
+6. [Configuring & Running the Dashboard](#6-configuring--running-the-dashboard)
+7. [Configuring & Running the Python Serial Bridge](#7-configuring--running-the-python-serial-bridge)
+8. [End-to-End Testing & Fire Simulation](#8-end-to-end-testing--fire-simulation)
+9. [Troubleshooting & Common Pitfalls](#9-troubleshooting--common-pitfalls)
+
+\newpage
 
 ---
 
 ## 1. What to Buy (Bill of Materials)
 
-To build a functioning field telemetry system (1 Sensor Node + 1 Base Station Gateway), purchase the following components:
+To build a complete field telemetry system (1 Solar-Powered Sensor Node + 1 Base Station Gateway), purchase the following components:
 
 ### A. Core Microcontrollers & Radio (Quantity: 2 of each)
 | Item | Recommended Spec / Model | Quantity | Purpose |
 | :--- | :--- | :--- | :--- |
 | **ESP32 Development Board** | **ESP32 DevKit V1 (30-pin, CP2102 or CH340 USB-UART)** | 2 | 1 for Sensor Node, 1 for Base Station Gateway. |
-| **LoRa Transceiver Module** | **SX1278 Ra-02 (433 MHz)** with external antenna connector or spring antenna | 2 | Long-range wireless telemetry link. *(Ensure both modules operate on 433 MHz, not 868 or 915 MHz).* |
-| **433 MHz Antennas** | 433 MHz SMA rubber duck or coiled helical spring antenna | 2 | **Essential**. Transmitting without an antenna will damage the RF chip. |
+| **LoRa Transceiver Module** | **SX1278 Ra-02 (433 MHz)** with external SMA or helical spring antenna | 2 | Long-range wireless telemetry link *(Ensure both modules operate on 433 MHz, not 868 or 915 MHz)*. |
+| **433 MHz Antennas** | 433 MHz SMA rubber duck or coiled helical spring antenna | 2 | **Essential**. Transmitting without an antenna will damage the RF power amplifier. |
 
 ### B. Field Sensors for Node (Quantity: 1 of each)
 | Sensor | Recommended Spec / Model | Purpose |
@@ -34,37 +45,87 @@ To build a functioning field telemetry system (1 Sensor Node + 1 Base Station Ga
 | **Combustion Gas & Smoke Sensor** | **MQ-2 Gas Sensor Module** (with Analog AO pin) | Detecting smoke particulate and combustion gases. |
 | **Flame Detection Sensor** | **Optical IR Photodiode Flame Sensor Module** (with AO pin) | Optical fire detection via 760 nm–1100 nm infrared flame light. |
 
-### C. Wiring, Power & Prototyping Hardware
+### C. Solar Power & Battery Subsystem (Sensor Node)
+| Component | Recommended Spec / Model | Quantity | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Solar Panel** | **5V–6V Monocrystalline Panel (5W to 10W, $V_{oc} \le 6.5V$)** | 1 | Recharging battery. *(5W–10W recommended due to continuous MQ-2 heater current)*. |
+| **Li-ion Battery** | **18650 3.7V Li-ion Cell (2600mAh – 3400mAh, Protected or Unprotected)** | 1 (or 2 in parallel) | Energy storage bank. |
+| **Battery Charger & Protection** | **TP4056 Module with Dual Protection (HW-373 V1.2.1, USB-C)** | 1 | Safe CC/CV charging with over-charge, over-discharge (DW01A), and over-current protection. |
+| **DC-DC Step-Up Boost** | **MT3608 Boost Converter Module (2A)** | 1 | Boosting variable battery voltage (3.0V–4.2V) up to a regulated 5.0V system bus. |
+
+### D. Wiring, Power & Prototyping Hardware
 | Item | Specification | Purpose |
 | :--- | :--- | :--- |
-| **Micro-USB Cables (Data-Capable)** | Micro-USB to USB-A (2 units) | Powering boards and transferring USB Serial data to your PC. *(Must support data, not charge-only).* |
-| **Dupont Jumper Wires** | 40-pin ribbon (Male-to-Female, Female-to-Female) | Making solderless connections between ESP32 and modules. |
-| **Solderless Breadboards** | 400-point or 830-point breadboard (2 units) | Easy breadboard testing before outdoor enclosure mounting. |
-| **5V USB Power Supply** | Standard 5V 2A USB wall adapter or battery bank | Powering the field node. |
+| **Micro-USB Cables (Data-Capable)** | Micro-USB to USB-A (2 units) | Powering boards and transferring USB Serial data to your PC *(Must support data, not charge-only)*. |
+| **Dupont Jumper Wires** | 40-pin ribbon (Male-to-Female, Male-to-Male, Female-to-Female) | Solderless connections between ESP32, power modules, and sensors. |
+| **Solderless Breadboards** | 400-point or 830-point breadboard (2 units) | Easy breadboard prototyping before outdoor enclosure deployment. |
+
+\newpage
 
 ---
 
-## 2. Hardware Pinout & Wiring Connections
+## 2. Power Architecture & Solar Subsystem
+
+The Sensor Node runs off-grid using a solar-buffered 3.7V Li-ion battery. The power topology is structured as follows:
+
+```text
+  +---------------------------------+
+  | Solar Panel (5V-6V, 5W-10W)     |
+  +----------------+----------------+
+                   | (+) / (-)
+                   v
+  +---------------------------------------------------------------+
+  | TP4056 HW-373 V1.2.1 (Type-C + Dual Protection Circuit)       |
+  | IN+ / IN-   <-- Solar Panel input (or direct USB-C charger)   |
+  | B+  / B-    <-- 18650 3.7V Li-ion Battery Cell                |
+  | OUT+ / OUT- --> Protected variable output (3.0V - 4.2V)       |
+  +-------------------------------+-------------------------------+
+                                  | OUT+ / OUT-
+                                  v
+  +---------------------------------------------------------------+
+  | MT3608 DC-DC Step-Up Boost Converter Module                   |
+  | VIN+ / VIN-  <-- Connected to TP4056 OUT+ / OUT-              |
+  | [ Trimpot ]  <-- PRE-CALIBRATE TO 5.0V BEFORE CONNECTING LOAD |
+  | VOUT+ / VOUT- -> Regulated 5.0V DC System Power Rail          |
+  +-------------------------------+-------------------------------+
+                                  |
+         +------------------------+------------------------+
+         | 5.0V Rail                                       | 5.0V Rail
+         v                                                 v
++---------------------------------+             +----------------------+
+| ESP32 DevKit V1 (VIN Pin)       |             | MQ-2 Gas Sensor VCC  |
+| Internal LDO converts to 3.3V   |             | (Heater requires 5V) |
+| 3V3 Pin powers:                 |             +----------------------+
+|  - SX1278 LoRa (3.3V ONLY!)     |
+|  - DHT22 Temp/Humidity (3.3V)   |
+|  - Flame Sensor (3.3V)          |
++---------------------------------+
+```
 
 > [!CAUTION]
-> **CRITICAL VOLTAGE RULES:**
-> 1. **3.3V ONLY for SX1278**: Always connect SX1278 `3.3V` / `VCC` to the ESP32 **3V3 pin**. Connecting 5.0V to the SX1278 will destroy the Semtech RF chip.
-> 2. **5.0V for MQ-2 Heater**: Connect MQ-2 `VCC` to the ESP32 **VIN pin** (5V from USB). The MQ-2 internal heater coil requires 5V to function.
-> 3. **Antenna Mandatory**: Screw or solder the 433 MHz antenna onto both SX1278 modules **before** powering on the boards.
+> **CRITICAL POWER & CALIBRATION RULES:**
+> 1. **MT3608 Trimpot Pre-Calibration**: Do NOT connect the ESP32 or sensors to the MT3608 until you have calibrated it! Connect the battery to `VIN+/VIN-`, place a multimeter on `VOUT+/VOUT-`, and turn the brass screw **counter-clockwise 10 to 20 full rotations** until the meter reads exactly **5.0V**.
+> 2. **Never Bridge `B-` and `OUT-`**: The TP4056 protection chip (DW01A) switches the low side between `B-` and `OUT-`. Bridging these pins bypasses battery over-discharge protection.
+> 3. **MQ-2 Power Budget**: The MQ-2 heater draws ~160mA continuously at 5V (~0.85W). A single 2600mAh 18650 cell will last ~6–8 hours without sunlight. For continuous 24/7 operation, use a **5W–10W solar panel** or two 18650 cells in parallel.
+> 4. **SX1278 is 3.3V Only**: Never connect SX1278 `VCC` to the 5V rail. Always power it from the ESP32 **3V3 pin**.
+
+\newpage
 
 ---
 
-### 2.1 Sensor Node Wiring (Transmitter ESP32)
+## 3. Hardware Pinout & Wiring Connections
 
-Connect your sensors and LoRa transceiver to the first ESP32 as follows:
+### 3.1 Sensor Node Wiring (Transmitter ESP32)
+
+Connect your sensors, power bus, and LoRa transceiver to the first ESP32 as follows:
 
 ```text
                +----------------------------------+
                |     ESP32 DEVKIT V1 (NODE)       |
                +----------------------------------+
+               | VIN (5V)  <------------ Regulated 5.0V from MT3608 VOUT+
+               | GND       <------------ Ground from MT3608 VOUT-
                | 3V3       ------------> 3.3V Rail (SX1278, DHT22, Flame)
-               | GND       ------------> Common Ground Rail
-               | VIN (5V)  ------------> 5V Rail (MQ-2 Heater)
                |                                  |
                | GPIO 5    ------------> SX1278 NSS (CS)
                | GPIO 18   ------------> SX1278 SCK
@@ -80,37 +141,37 @@ Connect your sensors and LoRa transceiver to the first ESP32 as follows:
 ```
 
 #### Sensor Node Pin Mapping Table
-| Device | Device Pin | ESP32 Pin | Power Voltage |
-| :--- | :--- | :--- | :--- |
-| **SX1278 Ra-02** | VCC | **3V3** | 3.3V |
-| | GND | **GND** | Ground |
-| | NSS | **GPIO 5** | Signal |
-| | SCK | **GPIO 18** | Signal |
-| | MISO | **GPIO 19** | Signal |
-| | MOSI | **GPIO 23** | Signal |
-| | RST | **GPIO 14** | Signal |
-| | DIO0 | **GPIO 26** | Signal |
-| **DHT22** | VCC | **3V3** | 3.3V |
-| | GND | **GND** | Ground |
-| | DATA | **GPIO 27** | Signal |
-| **MQ-2 Smoke** | VCC | **VIN (5V)** | 5.0V |
-| | GND | **GND** | Ground |
-| | AOUT | **GPIO 34** | Analog ADC1 Channel 6 |
-| **IR Flame** | VCC | **3V3** | 3.3V |
-| | GND | **GND** | Ground |
-| | AOUT | **GPIO 35** | Analog ADC1 Channel 7 |
+| Device | Device Pin | ESP32 Pin | Power Voltage | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **SX1278 Ra-02** | VCC | **3V3** | 3.3V Rail | **Do NOT connect to 5V** |
+| | GND | **GND** | Ground Rail | Common Ground |
+| | NSS | **GPIO 5** | Signal | SPI Chip Select |
+| | SCK | **GPIO 18** | Signal | SPI Clock |
+| | MISO | **GPIO 19** | Signal | SPI Master In Slave Out |
+| | MOSI | **GPIO 23** | Signal | SPI Master Out Slave In |
+| | RST | **GPIO 14** | Signal | LoRa Hardware Reset |
+| | DIO0 | **GPIO 26** | Signal | Packet Interrupt (IRQ) |
+| **DHT22** | VCC | **3V3** | 3.3V Rail | Temperature & Humidity |
+| | GND | **GND** | Ground Rail | Ground |
+| | DATA | **GPIO 27** | Signal | Digital 1-Wire IO |
+| **MQ-2 Smoke** | VCC | **VIN (5V)** | 5.0V Rail | **Internal heater requires 5V** |
+| | GND | **GND** | Ground Rail | Ground |
+| | AOUT | **GPIO 34** | Analog In | ADC1 Channel 6 (Input Only) |
+| **IR Flame** | VCC | **3V3** | 3.3V Rail | Optical Flame Sensor |
+| | GND | **GND** | Ground Rail | Ground |
+| | AOUT | **GPIO 35** | Analog In | ADC1 Channel 7 (Input Only) |
 
 ---
 
-### 2.2 Base Station Gateway Wiring (Receiver ESP32)
+### 3.2 Base Station Gateway Wiring (Receiver ESP32)
 
-The gateway requires only the SX1278 LoRa module and a Micro-USB cable to your PC:
+The gateway requires only the SX1278 LoRa module and a Micro-USB data cable connected to your PC:
 
 ```text
                +----------------------------------+
                |    ESP32 DEVKIT V1 (GATEWAY)     |
                +----------------------------------+
-               | 3V3       ------------> SX1278 VCC (3.3V ONLY)
+               | 3V3       ------------> SX1278 VCC (3.3V ONLY!)
                | GND       ------------> SX1278 GND
                | GPIO 5    ------------> SX1278 NSS (CS)
                | GPIO 18   ------------> SX1278 SCK
@@ -122,9 +183,11 @@ The gateway requires only the SX1278 LoRa module and a Micro-USB cable to your P
                +----------------------------------+
 ```
 
+\newpage
+
 ---
 
-## 3. Flashing Firmware to the ESP32s
+## 4. Flashing Firmware to the ESP32s
 
 ### Step 1: Install Arduino IDE & ESP32 Board Package
 1. Download and install [Arduino IDE](https://www.arduino.cc/en/software) (version 2.x recommended).
@@ -143,7 +206,7 @@ In Arduino IDE, open **Tools** → **Manage Libraries...** (`Ctrl + Shift + I`) 
 
 ### Step 3: Flash the Gateway ESP32
 1. Open the gateway sketch: `firmware/gateway/gateway.ino`.
-2. Connect your Gateway ESP32 to your PC using a Micro-USB cable.
+2. Connect your Gateway ESP32 to your PC using a Micro-USB data cable.
 3. In Arduino IDE:
    - Board: **`DOIT ESP32 DEVKIT V1`** (or `ESP32 Dev Module`).
    - Port: Select the newly appeared COM port (e.g., `COM3`, `COM4`).
@@ -165,9 +228,11 @@ In Arduino IDE, open **Tools** → **Manage Libraries...** (`Ctrl + Shift + I`) 
    ```
 5. **Close the Arduino Serial Monitor** so the COM port is freed for the Python bridge.
 
+\newpage
+
 ---
 
-## 4. Setting Up & Connecting Supabase Database
+## 5. Setting Up & Connecting Supabase Database
 
 The dashboard can run completely offline with an automatic in-memory store, but connecting **Supabase PostgreSQL** provides permanent cloud storage and multi-user live streaming.
 
@@ -180,7 +245,7 @@ The dashboard can run completely offline with an automatic in-memory store, but 
 ### Step 2: Run the SQL Schema
 1. In your Supabase project dashboard, click **SQL Editor** on the left menu.
 2. Click **New Query**.
-3. Open the file [`lib/schema.sql`](file:///D:/Devlogic/Clients/Forest%20fire%20supprestion/lib/schema.sql) from this repository, copy the entire SQL text, paste it into the query window, and click **Run**.
+3. Open the file `lib/schema.sql` from this repository, copy the entire SQL text, paste it into the query window, and click **Run**.
 4. You should see `Success. No rows returned`. This creates:
    - `gateways` table
    - `sensor_nodes` table
@@ -191,7 +256,7 @@ The dashboard can run completely offline with an automatic in-memory store, but 
 ### Step 3: Enable Realtime for Tables
 For live dashboard updates without polling:
 1. In Supabase, navigate to **Database** → **Replication**.
-2. Click on the **Source** section (supabase_realtime).
+2. Click on the **Source** section (`supabase_realtime`).
 3. Toggle ON the following tables:
    - `telemetry`
    - `incidents`
@@ -224,9 +289,11 @@ GATEWAY_API_KEY="devlogic-wildfire-secret-token-2026"
 APP_URL="http://localhost:3000"
 ```
 
+\newpage
+
 ---
 
-## 5. Configuring & Running the Dashboard
+## 6. Configuring & Running the Dashboard
 
 1. In your terminal, navigate to the project directory:
    ```powershell
@@ -240,7 +307,7 @@ APP_URL="http://localhost:3000"
    ```powershell
    npm run dev
    ```
-4. Open your browser and go to:
+4. Open your browser and navigate to:
    ```text
    http://localhost:3000
    ```
@@ -248,9 +315,9 @@ APP_URL="http://localhost:3000"
 
 ---
 
-## 6. Configuring & Running the Python Serial Bridge
+## 7. Configuring & Running the Python Serial Bridge
 
-The Python bridge runs on the computer or Raspberry Pi physically connected via USB to an ESP32 Gateway. It reads LoRa packets from the USB serial port and ingests them into the system.
+The Python bridge runs on the computer or Raspberry Pi physically connected via USB to the ESP32 Gateway. It reads LoRa packets from the USB serial port and ingests them into the system.
 
 ### Step 1: Install Dependencies
 ```powershell
@@ -261,7 +328,7 @@ pip install -r requirements.txt
 ### Step 2: Choose Your Ingestion Mode in `bridge/.env`
 Create a file named `.env` inside the `bridge/` directory:
 
-#### Option A: Direct to Supabase (Recommended for Multi-Station Field Operations)
+#### Option A: Direct to Supabase (Recommended for Field Operations)
 > [!TIP]
 > When multiple field stations operate across a forest reserve, Direct-to-Supabase ingestion is ideal. Each field station writes directly into Supabase PostgreSQL (`/rest/v1/telemetry`). Database triggers evaluate fire alerts, and Supabase Realtime pushes live updates to all connected dashboards simultaneously with zero server bottlenecks.
 
@@ -313,19 +380,21 @@ python bridge.py
 [INFO] [SUPABASE] status=201 Created | node=NODE-DEMO-01 seq=2 temp=24.6C smoke=1381
 ```
 
+\newpage
+
 ---
 
-## 7. End-to-End Testing & Fire Simulation
+## 8. End-to-End Testing & Fire Simulation
 
 With the sensor node transmitting, gateway receiving, bridge running, and dashboard open at `http://localhost:3000`:
 
 1. **Live Connection Check**:
-   - The dashboard header displays **`Stream: Live Realtime`** (green dot).
+   - The dashboard header displays **`Stream: Live Realtime`** (green indicator).
    - In the bottom **Fleet Health Matrix**, `NODE-DEMO-01` reports **Online (Reporting)**.
 2. **Sensor Verification**:
    - In the right-hand **Node Telemetry Inspector**, click node pill **`01`**.
    - Live Temperature (°C), Humidity (RH %), Smoke ADC, and Optical Flame status display real physical readings.
-   - Power Architecture displays **`Continuous Bus (5V DC)`** (no artificial battery values).
+   - Power Architecture displays **`Continuous Bus (5V DC)`**.
 3. **Fire Simulation Test**:
    - Light a cigarette lighter 15–20 cm from the IR photodiode flame sensor.
    - When `flame_raw` drops below 100 ADC, the dashboard instantly triggers a **CRITICAL FIRE ALERT**:
@@ -336,11 +405,12 @@ With the sensor node transmitting, gateway receiving, bridge running, and dashbo
 
 ---
 
-## 8. Troubleshooting & Common Pitfalls
+## 9. Troubleshooting & Common Pitfalls
 
 | Issue | Cause | Solution |
 | :--- | :--- | :--- |
-| **`PermissionError: [Errno 13] could not open port 'COMx'`** | Another program is holding the serial port open (e.g. Arduino Serial Monitor, PuTTY, Cura). | Close Arduino IDE Serial Monitor or other serial terminals, then restart `bridge.py`. |
+| **MT3608 output stays at 3.7V** | Trimpot factory set to highest resistance. | Turn the brass trimpot screw **counter-clockwise 10 to 20 full rotations** with a multimeter attached until voltage reaches 5.0V. |
+| **`PermissionError: [Errno 13] could not open port 'COMx'`** | Another program is holding the serial port open (e.g. Arduino Serial Monitor, PuTTY). | Close Arduino IDE Serial Monitor or other serial terminals, then restart `bridge.py`. |
 | **Gateway Serial shows `[ERROR] SX1278 LoRa initialization failed!`** | SPI wiring error or loose Dupont jumper wire. | Double-check connections to GPIO 5 (NSS), 18 (SCK), 19 (MISO), 23 (MOSI), 14 (RST), and 26 (DIO0). Ensure 3.3V power is steady. |
 | **Bridge shows `[HTTP] status=401 Unauthorized`** | Token mismatch between `bridge/.env` and root `.env.local`. | Verify that `GATEWAY_API_KEY` is identical in both `bridge/.env` and `.env.local`. |
 | **Bridge shows `[HTTP] status=500 Server misconfiguration`** | `GATEWAY_API_KEY` in `.env.local` is empty or left as the placeholder string. | Change `GATEWAY_API_KEY` in `.env.local` to any custom alphanumeric string. |
