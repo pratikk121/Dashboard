@@ -56,28 +56,10 @@ export async function getGateways(): Promise<{ gateways: GatewayWithNodes[] }> {
 
     if (gwError) throw gwError;
 
-    // If gateways table is empty, seed initial GW-DESK-01
-    if (!gwRows || gwRows.length === 0) {
-      await supabase.from('gateways').insert({
-        gateway_id: 'GW-DESK-01',
-        name: 'Command Desk USB Gateway',
-        description: 'Desk ESP32 Receiver running at 115200 baud',
-        location: 'Monitoring Desk Alpha',
-        latitude: 37.7500,
-        longitude: -119.5300,
-        status: 'ONLINE',
-      });
-    }
-
-    const { data: refreshedRows } = await supabase
-      .from('gateways')
-      .select('*')
-      .order('created_at', { ascending: true });
-
     // Fetch all nodes to group under gateways
     const { nodes } = await getSensorNodes();
 
-    const gateways: GatewayWithNodes[] = ((refreshedRows || gwRows || []) as GatewayRow[]).map((gw) => {
+    const gateways: GatewayWithNodes[] = ((gwRows || []) as GatewayRow[]).map((gw) => {
       const assignedNodes = nodes.filter((n) => n.gatewayId === gw.gateway_id);
       return {
         ...gw,
@@ -313,25 +295,9 @@ export async function deleteGateway(gatewayId: string): Promise<{
       };
     }
 
-    // Check if telemetry records reference this gateway
-    const { count: telemetryCount } = await supabase
-      .from('telemetry')
-      .select('*', { count: 'exact', head: true })
-      .eq('gateway_id', id);
-
-    if (telemetryCount && telemetryCount > 0) {
-      // Historical telemetry exists: mark as INACTIVE rather than destroying referential records
-      await supabase
-        .from('gateways')
-        .update({ status: 'INACTIVE', updated_at: new Date().toISOString() })
-        .eq('gateway_id', id);
-
-      return {
-        success: true,
-        action: 'deactivated',
-        message: `Gateway '${id}' has ${telemetryCount} historical telemetry record(s). Marked status as INACTIVE to preserve log integrity.`,
-      };
-    }
+    // Nullify gateway references on historical telemetry and incidents
+    await supabase.from('telemetry').update({ gateway_id: null }).eq('gateway_id', id);
+    await supabase.from('incidents').update({ gateway_id: null }).eq('gateway_id', id);
 
     const { error: delError } = await supabase
       .from('gateways')
@@ -612,43 +578,16 @@ export async function deleteSensorNode(nodeId: string): Promise<{
 
   if (!supabase) {
     const store = getStore();
-    const hasTel = store.telemetry.some((t) => t.nodeId === id);
-    if (hasTel) {
-      const node = store.nodes.get(id);
-      if (node) node.status = 'INACTIVE';
-      return {
-        success: true,
-        action: 'deactivated',
-        message: `Node '${id}' has historical telemetry. Set status to INACTIVE.`,
-      };
-    }
+    store.telemetry = store.telemetry.filter((t) => t.nodeId !== id);
+    store.alerts = store.alerts.filter((a) => a.nodeId !== id);
     store.nodes.delete(id);
-    return { success: true, action: 'deleted', message: `Node '${id}' deleted.` };
+    return { success: true, action: 'deleted', message: `Sensor Node '${id}' deleted.` };
   }
 
   try {
-    const { count: telCount } = await supabase
-      .from('telemetry')
-      .select('*', { count: 'exact', head: true })
-      .eq('node_id', id);
-
-    const { count: incidentCount } = await supabase
-      .from('incidents')
-      .select('*', { count: 'exact', head: true })
-      .eq('node_id', id);
-
-    if ((telCount && telCount > 0) || (incidentCount && incidentCount > 0)) {
-      await supabase
-        .from('sensor_nodes')
-        .update({ status: 'INACTIVE', updated_at: new Date().toISOString() })
-        .eq('node_id', id);
-
-      return {
-        success: true,
-        action: 'deactivated',
-        message: `Node '${id}' has ${telCount || 0} telemetry record(s) and ${incidentCount || 0} incident(s). Set status to INACTIVE to preserve historical audit trail.`,
-      };
-    }
+    // Delete any dependent records (also supported by DB ON DELETE CASCADE)
+    await supabase.from('incidents').delete().eq('node_id', id);
+    await supabase.from('telemetry').delete().eq('node_id', id);
 
     const { error: delError } = await supabase
       .from('sensor_nodes')
@@ -708,51 +647,8 @@ export async function getSensorNodes(options?: { gatewayId?: string }): Promise<
       throw error;
     }
 
-    // If table is empty, seed demonstration nodes NODE-DEMO-01 and NODE-DEMO-02
-    if (!nodeRows || nodeRows.length === 0) {
-      await supabase.from('gateways').upsert({
-        gateway_id: 'GW-DESK-01',
-        name: 'Command Desk USB Gateway',
-        description: 'Desk ESP32 Receiver running at 115200 baud',
-        location: 'Monitoring Desk Alpha',
-        status: 'ONLINE',
-      });
-
-      await supabase.from('sensor_nodes').insert([
-        {
-          node_id: 'NODE-DEMO-01',
-          name: 'Ridge Sensor Node 1',
-          gateway_id: 'GW-DESK-01',
-          latitude: 37.7510,
-          longitude: -119.5320,
-          elevation: 1850,
-          sector: 'Sector 4-A (North Ridge)',
-          status: 'ONLINE',
-          battery_voltage: 4.10,
-          battery_percentage: 92,
-        },
-        {
-          node_id: 'NODE-DEMO-02',
-          name: 'Pine Creek Node 2',
-          gateway_id: 'GW-DESK-01',
-          latitude: 37.7460,
-          longitude: -119.5280,
-          elevation: 1720,
-          sector: 'Sector 4-B (Pine Gulch)',
-          status: 'ONLINE',
-          battery_voltage: 3.95,
-          battery_percentage: 84,
-        },
-      ]);
-    }
-
-    const { data: updatedRows } = await supabase
-      .from('sensor_nodes')
-      .select('*')
-      .order('node_id', { ascending: true });
-
     // Fetch latest telemetry for each node
-    const rows = ((updatedRows || nodeRows || []) as SensorNodeRow[]);
+    const rows = ((nodeRows || []) as SensorNodeRow[]);
     const nodeIds = rows.map((r) => r.node_id);
 
     // Latest telemetry map

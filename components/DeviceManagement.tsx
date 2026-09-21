@@ -1418,7 +1418,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
               Are you sure you want to delete gateway <strong className="font-mono text-slate-900">{deletingGatewayId}</strong>?
             </p>
             <p className="text-[11px] text-slate-500">
-              Note: Gateways with assigned sensor nodes cannot be deleted. If telemetry records reference this gateway, its status will be safely set to INACTIVE.
+              Note: Gateways with assigned sensor nodes cannot be deleted. Please reassign or delete assigned nodes first.
             </p>
             <div className="pt-2 flex items-center justify-end gap-2 text-xs">
               <button
@@ -1453,7 +1453,7 @@ export function DeviceManagement({ onDataChanged }: DeviceManagementProps) {
               Are you sure you want to delete sensor node <strong className="font-mono text-slate-900">{deletingNodeId}</strong>?
             </p>
             <p className="text-[11px] text-slate-500">
-              If this node has historical telemetry readings or incidents, its status will be safely marked as INACTIVE to preserve the historical audit trail.
+              Note: Deleting this sensor node will permanently remove it along with all associated telemetry readings and incident records.
             </p>
             <div className="pt-2 flex items-center justify-end gap-2 text-xs">
               <button

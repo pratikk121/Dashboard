@@ -55,7 +55,7 @@ export function useRealtimeDashboard(): DashboardRealtimeState {
   const [gateways, setGateways] = useState<GatewayWithNodes[]>([]);
   const [telemetry, setTelemetry] = useState<TelemetryReading[]>([]);
   const [alerts, setAlerts] = useState<IncidentAlert[]>([]);
-  const [selectedNodeId, setSelectedNodeId] = useState<string>('NODE-DEMO-01');
+  const [selectedNodeId, setSelectedNodeId] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'error'>(() => {
     return isRealtimeConfigured() ? 'connecting' : 'disconnected';
@@ -92,8 +92,12 @@ export function useRealtimeDashboard(): DashboardRealtimeState {
 
       if (Array.isArray(nodesData.nodes)) {
         setNodes(nodesData.nodes);
-        if (nodesData.nodes.length > 0 && (!selectedNodeId || !nodesData.nodes.some((n: EdgeNode) => n.id === selectedNodeId))) {
-          setSelectedNodeId(nodesData.nodes[0].id);
+        if (nodesData.nodes.length > 0) {
+          if (!selectedNodeId || !nodesData.nodes.some((n: EdgeNode) => n.id === selectedNodeId)) {
+            setSelectedNodeId(nodesData.nodes[0].id);
+          }
+        } else {
+          setSelectedNodeId('');
         }
       }
 
